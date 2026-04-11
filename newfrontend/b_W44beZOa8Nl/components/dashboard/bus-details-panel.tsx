@@ -83,7 +83,7 @@ export function BusDetailsPanel({ bus, onClose }: BusDetailsPanelProps) {
                   <h2 className="text-lg font-black text-white truncate">{bus.routeName}</h2>
                   <p className="text-sm text-zinc-400 mt-1">{bus.driverName}</p>
                   <a
-                    href={`tel:${bus.driverPhone.replace(/\s/g, "")}`}
+                    href={`tel:${String(bus.driverPhone).replace(/\s/g, "")}`}
                     className="inline-flex items-center gap-1.5 mt-2 text-xs font-bold text-emerald-400 hover:text-emerald-300"
                   >
                     <Phone size={12} /> {bus.driverPhone}
