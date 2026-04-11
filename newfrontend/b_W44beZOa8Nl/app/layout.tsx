@@ -1,46 +1,28 @@
-import type { Metadata } from 'next'
-import { Analytics } from '@vercel/analytics/next'
-import { Toaster } from 'sonner'
-import { Providers } from '@/components/providers'
-import './globals.css'
+import type { Metadata } from 'next';
+import './globals.css';
+import { Toaster } from 'sonner';
+// IMPORT KO DHYAN SE DEKH - Purana naam use kiya hai
+import BotpressChatbot from '@/components/ui/botpress-chatbot';
 
 export const metadata: Metadata = {
-  title: 'InstaRoute - Live Bus Tracking',
-  description: 'Enterprise fleet management dashboard with AI-powered occupancy predictions',
-  generator: 'v0.app',
-  icons: {
-    icon: [
-      {
-        url: '/icon-light-32x32.png',
-        media: '(prefers-color-scheme: light)',
-      },
-      {
-        url: '/icon-dark-32x32.png',
-        media: '(prefers-color-scheme: dark)',
-      },
-      {
-        url: '/icon.svg',
-        type: 'image/svg+xml',
-      },
-    ],
-    apple: '/apple-icon.png',
-  },
-}
+  title: 'InstaRoute - Fleet OS',
+  description: 'AI-driven realtime fleet management',
+};
 
 export default function RootLayout({
   children,
-}: Readonly<{
-  children: React.ReactNode
-}>) {
+}: {
+  children: React.ReactNode;
+}) {
   return (
     <html lang="en">
-      <body className="font-sans antialiased">
-        <Providers>
-          {children}
-        </Providers>
-        <Toaster richColors position="top-center" theme="dark" closeButton />
-        {process.env.NODE_ENV === 'production' && <Analytics />}
+      <body className="bg-zinc-950 text-zinc-50 antialiased overflow-hidden">
+        {children}
+        <Toaster position="bottom-right" theme="dark" />
+        
+        {/* Chatbot yahan safely load hoga */}
+        <BotpressChatbot />
       </body>
     </html>
-  )
+  );
 }
