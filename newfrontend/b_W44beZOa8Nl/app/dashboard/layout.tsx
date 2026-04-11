@@ -1,28 +1,28 @@
-"use client"
+import type { Metadata } from 'next';
+import './globals.css';
+import { Toaster } from 'sonner';
+// IMPORT YAHAN CHECK KARNA HAI (Dhyan rakh @/components likha ho)
+import BotpressChatbot from '@/components/ui/botpress-chatbot'; 
 
-import { useEffect } from "react"
-import { useRouter } from "next/navigation"
-import { useAuth } from "@/contexts/auth-context"
+export const metadata: Metadata = {
+  title: 'InstaRoute - Fleet OS',
+  description: 'AI-driven realtime fleet management',
+};
 
-export default function DashboardLayout({
+export default function RootLayout({
   children,
 }: {
-  children: React.ReactNode
+  children: React.ReactNode;
 }) {
-  const { user } = useAuth()
-  const router = useRouter()
-
-  useEffect(() => {
-    if (!user) router.replace("/login")
-  }, [user, router])
-
-  if (!user) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-[#08090a] text-zinc-500 text-xs font-bold uppercase tracking-widest">
-        Redirecting…
-      </div>
-    )
-  }
-
-  return <>{children}</>
+  return (
+    <html lang="en">
+      <body className="bg-zinc-950 text-zinc-50 antialiased overflow-hidden">
+        {children}
+        <Toaster position="bottom-right" theme="dark" />
+        
+        {/* CHATBOT KO BODY KE ANDAR SABSE NICHE LAGA DO */}
+        <BotpressChatbot />
+      </body>
+    </html>
+  );
 }
