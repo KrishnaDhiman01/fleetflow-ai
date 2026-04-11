@@ -1,8 +1,7 @@
 import type { Metadata } from 'next';
 import './globals.css';
 import { Toaster } from 'sonner';
-// IMPORT YAHAN CHECK KARNA HAI (Dhyan rakh @/components likha ho)
-import BotpressChatbot from '@/components/ui/botpress-chatbot'; 
+import BotpressChatbot from '@/components/botpress-chatbot';
 
 export const metadata: Metadata = {
   title: 'InstaRoute - Fleet OS',
@@ -20,7 +19,7 @@ export default function RootLayout({
         {children}
         <Toaster position="bottom-right" theme="dark" />
         
-        {/* CHATBOT KO BODY KE ANDAR SABSE NICHE LAGA DO */}
+        {/* Ye component background mein safely script load karega */}
         <BotpressChatbot />
       </body>
     </html>
