@@ -9,9 +9,9 @@ import { Layers, Locate, Map as MapIcon, ZoomIn, ZoomOut } from "lucide-react"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
 import type { MapBasemap } from "@/components/dashboard/types"
+import type { FleetBusMerged } from "@/components/dashboard/types"
+import { GEHU_HUB } from "@/lib/firebase-client"
 
-const GEHU_LAT = 30.2741
-const GEHU_LNG = 77.9965
 const DEFAULT_ZOOM = 15
 
 const CARTO_DARK =
@@ -27,12 +27,13 @@ const ATTRIB_ESRI =
 const ATTRIB_OSM = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
 
 export type MapAreaLeafletProps = {
-  lat: number
-  lng: number
-  distanceKm?: number
-  occupied?: number
+  buses: FleetBusMerged[]
+  selectedBusId: string | null
+  onSelectBus: (id: string) => void
   mapBasemap: MapBasemap
   onMapBasemapChange: (mode: MapBasemap) => void
+  footerPrimary: string
+  footerSecondary: string
 }
 
 function ChangeView({ center }: { center: [number, number] }) {
@@ -66,9 +67,15 @@ const busSvg = `
   </svg>
 `.trim()
 
-function createBusDivIcon() {
+function busMarkerIcon(bus: FleetBusMerged, selected: boolean) {
+  const wrapClass = cn(
+    "leaflet-bus-marker-wrap",
+    bus.isOffline && "leaflet-bus-offline",
+    bus.isCritical && "leaflet-bus-marker-critical",
+    selected && "leaflet-bus-selected"
+  )
   return L.divIcon({
-    className: "leaflet-bus-marker-wrap",
+    className: wrapClass,
     html: `
       <div class="bus-marker-root">
         <span class="bus-marker-ping" aria-hidden="true"></span>
@@ -99,17 +106,19 @@ function createDestinationDivIcon() {
 }
 
 function MapChrome({
-  busCenter,
   mapBasemap,
   onMapBasemapChange,
-  distanceKm,
-  occupied,
+  destBounds,
+  locateTarget,
+  footerPrimary,
+  footerSecondary,
 }: {
-  busCenter: [number, number]
   mapBasemap: MapBasemap
   onMapBasemapChange: (m: MapBasemap) => void
-  distanceKm: number
-  occupied: number
+  destBounds: L.LatLngBounds
+  locateTarget: [number, number] | null
+  footerPrimary: string
+  footerSecondary: string
 }) {
   const map = useMap()
   const [layersOpen, setLayersOpen] = useState(false)
@@ -119,11 +128,6 @@ function MapChrome({
       if (layersOpen) setLayersOpen(false)
     },
   })
-
-  const destBounds = useMemo(() => {
-    const b = L.latLngBounds(busCenter, [GEHU_LAT, GEHU_LNG])
-    return b.isValid() ? b : L.latLngBounds(busCenter, busCenter)
-  }, [busCenter[0], busCenter[1]])
 
   const modeLabel =
     mapBasemap === "dark"
@@ -239,18 +243,20 @@ function MapChrome({
                   type="button"
                   whileHover={{ x: 2 }}
                   onClick={() => {
-                    map.fitBounds(destBounds, {
-                      padding: [72, 72],
-                      maxZoom: 16,
-                      animate: true,
-                      duration: 0.6,
-                    })
+                    if (destBounds.isValid()) {
+                      map.fitBounds(destBounds, {
+                        padding: [72, 72],
+                        maxZoom: 16,
+                        animate: true,
+                        duration: 0.6,
+                      })
+                    }
                     setLayersOpen(false)
-                    toast.success("Framed bus & GEHU")
+                    toast.success("Framed fleet & GEHU")
                   }}
                   className="mt-1 w-full rounded-xl border border-white/10 px-3 py-2 text-left text-xs font-bold text-zinc-300 transition-colors hover:bg-white/5"
                 >
-                  Fit bus + destination
+                  Fit fleet + destination
                 </motion.button>
               </motion.div>
             )}
@@ -260,11 +266,15 @@ function MapChrome({
         <motion.button
           type="button"
           whileTap={{ scale: 0.94 }}
-          aria-label="Center on bus"
+          aria-label="Center on selection"
           onClick={() => {
+            if (!locateTarget) {
+              toast.message("No bus in view", { description: "Clear search or select a vehicle." })
+              return
+            }
             const z = Math.max(map.getZoom(), DEFAULT_ZOOM)
-            map.flyTo(busCenter, z, { animate: true, duration: 0.7 })
-            toast.success("Centered on active bus")
+            map.flyTo(locateTarget, z, { animate: true, duration: 0.7 })
+            toast.success("Centered on bus")
           }}
           className="flex h-11 w-11 items-center justify-center rounded-2xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-400 shadow-xl backdrop-blur-xl transition-colors hover:bg-emerald-500/20"
         >
@@ -275,28 +285,24 @@ function MapChrome({
       <div className="pointer-events-none absolute bottom-4 left-4 right-4 z-[1000]">
         <div className="pointer-events-auto rounded-2xl border border-white/10 bg-[#141517]/95 p-4 shadow-xl backdrop-blur-xl">
           <div className="flex flex-wrap items-center justify-between gap-4">
-            <div className="flex flex-wrap items-center gap-6">
-              <div className="flex items-center gap-2">
-                <MapIcon className="h-4 w-4 text-emerald-500" />
-                <span className="text-sm font-bold text-white">Route 15 — Express</span>
+            <div className="flex flex-wrap items-center gap-6 min-w-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <MapIcon className="h-4 w-4 text-emerald-500 shrink-0" />
+                <span className="text-sm font-bold text-white truncate">{footerPrimary}</span>
               </div>
               <div className="hidden h-4 w-px bg-white/10 sm:block" />
-              <div className="flex flex-wrap items-center gap-4 text-xs font-bold text-zinc-500">
-                <span>Basemap: {modeLabel}</span>
-                <span className="text-zinc-700">•</span>
-                <span>{distanceKm.toFixed(2)} km to GEHU</span>
-                <span className="text-zinc-700">•</span>
-                <span>{occupied} on board</span>
+              <div className="text-xs font-bold text-zinc-500 leading-relaxed max-w-[70vw] sm:max-w-none">
+                {footerSecondary}
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-4 text-[10px] font-black uppercase tracking-wider text-zinc-500">
               <span className="flex items-center gap-2">
                 <span className="h-2 w-2 rounded-full bg-emerald-500 shadow-[0_0_8px_#10b981]" />
-                Active bus
+                Fleet
               </span>
               <span className="flex items-center gap-2">
                 <span className="h-2 w-2 rounded-full bg-emerald-400" />
-                Destination
+                GEHU
               </span>
             </div>
           </div>
@@ -307,48 +313,78 @@ function MapChrome({
 }
 
 export default function MapAreaLeaflet({
-  lat,
-  lng,
-  distanceKm = 0,
-  occupied = 0,
+  buses,
+  selectedBusId,
+  onSelectBus,
   mapBasemap,
   onMapBasemapChange,
+  footerPrimary,
+  footerSecondary,
 }: MapAreaLeafletProps) {
-  const center = useMemo((): [number, number] => [lat, lng], [lat, lng])
-  const busIcon = useMemo(() => createBusDivIcon(), [])
+  const mapCenter = useMemo((): [number, number] => {
+    const sel = buses.find((b) => b.id === selectedBusId)
+    if (sel) return [sel.lat, sel.lng]
+    if (buses.length === 0) return [GEHU_HUB.lat, GEHU_HUB.lng]
+    const slat = buses.reduce((s, b) => s + b.lat, 0) / buses.length
+    const slng = buses.reduce((s, b) => s + b.lng, 0) / buses.length
+    return [slat, slng]
+  }, [buses, selectedBusId])
+
+  const destBounds = useMemo(() => {
+    const pts: L.LatLngTuple[] = [[GEHU_HUB.lat, GEHU_HUB.lng]]
+    buses.forEach((b) => pts.push([b.lat, b.lng]))
+    const b = L.latLngBounds(pts)
+    return b.isValid() ? b : L.latLngBounds([GEHU_HUB.lat, GEHU_HUB.lng], [GEHU_HUB.lat, GEHU_HUB.lng])
+  }, [buses])
+
+  const locateTarget = useMemo((): [number, number] | null => {
+    const sel = buses.find((b) => b.id === selectedBusId)
+    if (sel) return [sel.lat, sel.lng]
+    return buses[0] ? [buses[0].lat, buses[0].lng] : null
+  }, [buses, selectedBusId])
+
   const destIcon = useMemo(() => createDestinationDivIcon(), [])
 
   return (
     <MapContainer
-      center={center}
+      center={mapCenter}
       zoom={DEFAULT_ZOOM}
       zoomControl={false}
       className="z-0 h-full w-full min-h-0 rounded-none [&_.leaflet-control-attribution]:text-[10px] [&_.leaflet-control-attribution]:bg-black/40 [&_.leaflet-control-attribution]:text-zinc-400"
       style={{ height: "100%", width: "100%" }}
       scrollWheelZoom
     >
-      <ChangeView center={center} />
+      <ChangeView center={mapCenter} />
       <ActiveBasemap mode={mapBasemap} />
       <Marker
-        position={center}
-        icon={busIcon}
-        eventHandlers={{
-          click: () => toast.message("BUS-2847", { description: "Live GPS marker" }),
-        }}
-      />
-      <Marker
-        position={[GEHU_LAT, GEHU_LNG]}
+        position={[GEHU_HUB.lat, GEHU_HUB.lng]}
         icon={destIcon}
         eventHandlers={{
-          click: () => toast.message("GEHU Campus", { description: "Destination stop" }),
+          click: () => toast.message(GEHU_HUB.name, { description: "Destination hub" }),
         }}
       />
+      {buses.map((bus) => (
+        <Marker
+          key={bus.id}
+          position={[bus.lat, bus.lng]}
+          icon={busMarkerIcon(bus, bus.id === selectedBusId)}
+          eventHandlers={{
+            click: () => {
+              onSelectBus(bus.id)
+              toast.message(bus.busNumber, {
+                description: `${bus.routeName} — ${bus.isOffline ? "Offline" : "Live"}`,
+              })
+            },
+          }}
+        />
+      ))}
       <MapChrome
-        busCenter={center}
         mapBasemap={mapBasemap}
         onMapBasemapChange={onMapBasemapChange}
-        distanceKm={distanceKm}
-        occupied={occupied}
+        destBounds={destBounds}
+        locateTarget={locateTarget}
+        footerPrimary={footerPrimary}
+        footerSecondary={footerSecondary}
       />
     </MapContainer>
   )

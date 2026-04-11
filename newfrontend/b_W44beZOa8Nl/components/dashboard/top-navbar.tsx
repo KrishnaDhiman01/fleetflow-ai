@@ -13,6 +13,8 @@ import {
 } from "lucide-react"
 import { motion, AnimatePresence } from "framer-motion"
 
+export type FleetSearchHit = { id: string; title: string; subtitle: string }
+
 export type TopNavbarProps = {
   sidebarCollapsed: boolean
   onToggleSidebar: () => void
@@ -22,6 +24,8 @@ export type TopNavbarProps = {
   onSearchPanelOpenChange: (open: boolean) => void
   onSearchSubmit: (query: string) => void
   onShuttleQuickPick: () => void
+  fleetSearchHits: FleetSearchHit[]
+  onFleetHitSelect: (id: string) => void
   notifOpen: boolean
   profileOpen: boolean
   onNotifOpenChange: (open: boolean) => void
@@ -34,6 +38,8 @@ export type TopNavbarProps = {
   onAccount: () => void
   onSettings: () => void
   onLogout: () => void
+  profileName: string
+  profileSubtitle: string
 }
 
 export function TopNavbar({
@@ -45,6 +51,8 @@ export function TopNavbar({
   onSearchPanelOpenChange,
   onSearchSubmit,
   onShuttleQuickPick,
+  fleetSearchHits,
+  onFleetHitSelect,
   notifOpen,
   profileOpen,
   onNotifOpenChange,
@@ -57,6 +65,8 @@ export function TopNavbar({
   onAccount,
   onSettings,
   onLogout,
+  profileName,
+  profileSubtitle,
 }: TopNavbarProps) {
   const searchRef = useRef<HTMLDivElement>(null)
   const notifRef = useRef<HTMLDivElement>(null)
@@ -108,7 +118,7 @@ export function TopNavbar({
             onKeyDown={(e) => {
               if (e.key === "Enter") onSearchSubmit(searchQuery)
             }}
-            placeholder="Search Campus Routes..."
+            placeholder="Search route, driver, or bus #…"
             className="w-full bg-white/5 border border-white/5 rounded-2xl py-3.5 pl-12 pr-4 text-xs font-bold outline-none focus:border-emerald-500/50 transition-all placeholder:text-zinc-700 text-white"
           />
           <AnimatePresence>
@@ -121,17 +131,33 @@ export function TopNavbar({
                 className="absolute top-full left-0 w-full mt-2 bg-[#141517] border border-white/10 rounded-xl p-2 shadow-2xl z-50"
               >
                 <p className="text-[10px] text-zinc-500 font-bold uppercase px-2 py-1">
-                  Fleet database
+                  Live fleet filter
                 </p>
+                {fleetSearchHits.slice(0, 6).map((hit) => (
+                  <motion.button
+                    key={hit.id}
+                    type="button"
+                    whileHover={{ scale: 1.01 }}
+                    whileTap={{ scale: 0.98 }}
+                    onClick={() => onFleetHitSelect(hit.id)}
+                    className="w-full p-2 hover:bg-white/5 rounded-lg text-left text-xs text-white flex flex-col gap-0.5 transition-colors"
+                  >
+                    <span className="flex items-center gap-2 font-bold">
+                      <Search size={12} className="text-emerald-500 shrink-0" />
+                      {hit.title}
+                    </span>
+                    <span className="text-[10px] text-zinc-500 pl-5">{hit.subtitle}</span>
+                  </motion.button>
+                ))}
                 <motion.button
                   type="button"
                   whileHover={{ scale: 1.01 }}
                   whileTap={{ scale: 0.98 }}
                   onClick={() => onSearchSubmit(searchQuery)}
-                  className="w-full p-2 hover:bg-white/5 rounded-lg text-left text-xs text-white flex items-center gap-2 transition-colors"
+                  className="w-full p-2 hover:bg-white/5 rounded-lg text-left text-xs text-white flex items-center gap-2 transition-colors border-t border-white/5 mt-1 pt-2"
                 >
                   <Search size={12} className="text-emerald-500 shrink-0" />
-                  <span>Route 15 Express — “{searchQuery.trim()}”</span>
+                  <span>Search “{searchQuery.trim()}”</span>
                 </motion.button>
                 <motion.button
                   type="button"
@@ -236,10 +262,12 @@ export function TopNavbar({
             className="flex items-center gap-3 cursor-pointer group"
           >
             <div className="text-right hidden sm:block">
-              <p className="text-[10px] font-black leading-none text-white group-hover:text-emerald-400 transition-colors">
-                Krishna Dhiman
+              <p className="text-[10px] font-black leading-none text-white group-hover:text-emerald-400 transition-colors truncate max-w-[120px]">
+                {profileName}
               </p>
-              <p className="text-[8px] text-zinc-500 font-bold mt-1 uppercase">Admin Access</p>
+              <p className="text-[8px] text-zinc-500 font-bold mt-1 uppercase truncate max-w-[120px]">
+                {profileSubtitle}
+              </p>
             </div>
             <motion.div
               layout
