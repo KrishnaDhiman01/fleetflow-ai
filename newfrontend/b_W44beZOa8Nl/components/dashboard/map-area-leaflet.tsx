@@ -113,11 +113,26 @@ function createDestinationDivIcon() {
   })
 }
 
+function createUserDivIcon() {
+  return L.divIcon({
+    className: "leaflet-user-marker-wrap",
+    html: `
+      <div class="relative flex items-center justify-center">
+        <span style="position:absolute;width:42px;height:42px;border-radius:9999px;background:rgba(59,130,246,0.18);box-shadow:0 0 0 1px rgba(147,197,253,0.15);animation:pulse 2s ease-in-out infinite;"></span>
+        <span style="position:relative;display:flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:9999px;background:#60a5fa;border:3px solid rgba(255,255,255,0.92);box-shadow:0 0 18px rgba(96,165,250,0.55);"></span>
+      </div>
+    `,
+    iconSize: [42, 42],
+    iconAnchor: [21, 21],
+  })
+}
+
 function MapChrome({
   mapBasemap,
   onMapBasemapChange,
   destBounds,
   locateTarget,
+  userLocation,
   footerPrimary,
   footerSecondary,
 }: {
@@ -125,6 +140,7 @@ function MapChrome({
   onMapBasemapChange: (m: MapBasemap) => void
   destBounds: L.LatLngBounds
   locateTarget: [number, number] | null
+  userLocation: [number, number] | null
   footerPrimary: string
   footerSecondary: string
 }) {
@@ -201,8 +217,17 @@ function MapChrome({
           <motion.button
             type="button"
             whileTap={{ scale: 0.92 }}
-            aria-label="Locate Target"
-            onClick={() => locateTarget && map.panTo(locateTarget, { animate: true, duration: 0.6 })}
+            aria-label="Locate me"
+            onClick={() => {
+              if (!userLocation) {
+                toast.message("Your location unavailable", {
+                  description: "Allow browser location access to show your live position.",
+                })
+                return
+              }
+              map.flyTo(userLocation, Math.max(map.getZoom(), 15), { animate: true, duration: 0.6 })
+              toast.success("Centered on your location")
+            }}
             className="flex h-11 w-11 items-center justify-center text-zinc-400 transition-colors hover:bg-white/5 hover:text-emerald-400"
           >
             <Locate className="h-4 w-4" />
@@ -338,14 +363,35 @@ export default function MapAreaLeaflet({
   footerPrimary,
   footerSecondary,
 }: MapAreaLeafletProps) {
+  const [userLocation, setUserLocation] = useState<[number, number] | null>(null)
+
+  useEffect(() => {
+    if (typeof window === "undefined" || !navigator.geolocation) return
+
+    const watchId = navigator.geolocation.watchPosition(
+      (position) => {
+        setUserLocation([position.coords.latitude, position.coords.longitude])
+      },
+      () => {},
+      {
+        enableHighAccuracy: true,
+        maximumAge: 10_000,
+        timeout: 15_000,
+      }
+    )
+
+    return () => navigator.geolocation.clearWatch(watchId)
+  }, [])
+
   const mapCenter = useMemo((): [number, number] => {
     const sel = buses.find((b) => b.id === selectedBusId)
     if (sel) return [sel.lat, sel.lng]
+    if (userLocation) return userLocation
     if (buses.length === 0) return [GEHU_HUB.lat, GEHU_HUB.lng]
     const slat = buses.reduce((s, b) => s + b.lat, 0) / buses.length
     const slng = buses.reduce((s, b) => s + b.lng, 0) / buses.length
     return [slat, slng]
-  }, [buses, selectedBusId])
+  }, [buses, selectedBusId, userLocation])
 
   const destBounds = useMemo(() => {
     const pts: L.LatLngTuple[] = [[GEHU_HUB.lat, GEHU_HUB.lng]]
@@ -361,6 +407,7 @@ export default function MapAreaLeaflet({
   }, [buses, selectedBusId])
 
   const destIcon = useMemo(() => createDestinationDivIcon(), [])
+  const userIcon = useMemo(() => createUserDivIcon(), [])
 
   return (
     <MapContainer
@@ -380,6 +427,17 @@ export default function MapAreaLeaflet({
           click: () => toast.message(GEHU_HUB.name, { description: "Destination hub" }),
         }}
       />
+      {userLocation && (
+        <Marker
+          position={userLocation}
+          icon={userIcon}
+          eventHandlers={{
+            click: () => toast.message("Your live location", {
+              description: `${userLocation[0].toFixed(4)}, ${userLocation[1].toFixed(4)}`,
+            }),
+          }}
+        />
+      )}
       {buses.map((bus) => (
         <Marker
           key={bus.id}
@@ -400,6 +458,7 @@ export default function MapAreaLeaflet({
         onMapBasemapChange={onMapBasemapChange}
         destBounds={destBounds}
         locateTarget={locateTarget}
+        userLocation={userLocation}
         footerPrimary={footerPrimary}
         footerSecondary={footerSecondary}
       />
