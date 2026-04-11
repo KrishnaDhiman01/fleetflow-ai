@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import './globals.css';
 import { Toaster } from 'sonner';
-import BotpressChatbot from '@/components/botpress-chatbot';
+import BotpressChatbot from '@/components/ui/botpress-chatbot';
 
 export const metadata: Metadata = {
   title: 'InstaRoute - Fleet OS',
