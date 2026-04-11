@@ -36,11 +36,19 @@ export type MapAreaLeafletProps = {
   footerSecondary: string
 }
 
-function ChangeView({ center }: { center: [number, number] }) {
+function ChangeView({ center, focusId }: { center: [number, number], focusId: string | null }) {
   const map = useMap()
+  const prevFocus = useRef(focusId)
+  const isInit = useRef(true)
+
   useEffect(() => {
-    map.panTo(center, { animate: true, duration: 0.45 })
-  }, [center[0], center[1], map])
+    if (isInit.current || focusId !== prevFocus.current) {
+      map.panTo(center, { animate: true, duration: 0.45 })
+      isInit.current = false
+      prevFocus.current = focusId
+    }
+  }, [center, focusId, map])
+  
   return null
 }
 
@@ -186,9 +194,18 @@ function MapChrome({
             whileTap={{ scale: 0.92 }}
             aria-label="Zoom out"
             onClick={() => map.zoomOut()}
-            className="flex h-11 w-11 items-center justify-center text-zinc-400 transition-colors hover:bg-white/5 hover:text-white"
+            className="flex h-11 w-11 items-center justify-center text-zinc-400 transition-colors hover:bg-white/5 hover:text-white border-b border-white/10"
           >
             <ZoomOut className="h-4 w-4" />
+          </motion.button>
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.92 }}
+            aria-label="Locate Target"
+            onClick={() => locateTarget && map.panTo(locateTarget, { animate: true, duration: 0.6 })}
+            className="flex h-11 w-11 items-center justify-center text-zinc-400 transition-colors hover:bg-white/5 hover:text-emerald-400"
+          >
+            <Locate className="h-4 w-4" />
           </motion.button>
         </div>
 
@@ -354,7 +371,7 @@ export default function MapAreaLeaflet({
       style={{ height: "100%", width: "100%" }}
       scrollWheelZoom
     >
-      <ChangeView center={mapCenter} />
+      <ChangeView center={mapCenter} focusId={selectedBusId} />
       <ActiveBasemap mode={mapBasemap} />
       <Marker
         position={[GEHU_HUB.lat, GEHU_HUB.lng]}
