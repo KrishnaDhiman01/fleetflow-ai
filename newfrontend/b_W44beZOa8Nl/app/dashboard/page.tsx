@@ -141,10 +141,15 @@ export default function DashboardPage() {
     [rawBuses, lastSeen, tick, excelData]
   )
 
-  const filteredBuses = useMemo(
-    () => filterFleetByQuery(allBuses, searchQuery, user?.role),
-    [allBuses, searchQuery, user?.role]
-  )
+  const [showOnlineOnly, setShowOnlineOnly] = useState(false);
+
+  const filteredBuses = useMemo(() => {
+    let f = filterFleetByQuery(allBuses, searchQuery, user?.role);
+    if (showOnlineOnly) {
+       f = f.filter(b => !b.isOffline);
+    }
+    return f;
+  }, [allBuses, searchQuery, user?.role, showOnlineOnly])
 
   const availableRoutes = useMemo(() => {
     const routes = allBuses.map((b) => b.routeName).filter(Boolean)
@@ -460,6 +465,8 @@ export default function DashboardPage() {
           onVerified={handleVerifiedChip}
           onYoloBadge={handleYoloBadge}
           onThresholds={handleThresholds}
+          showOnlineOnly={showOnlineOnly}
+          onToggleOnlineOnly={() => setShowOnlineOnly(prev => !prev)}
         />
         <MapArea
           buses={filteredBuses}

@@ -17,6 +17,8 @@ export type FleetSidebarProps = {
   onVerified: () => void
   onYoloBadge: () => void
   onThresholds: () => void
+  showOnlineOnly: boolean
+  onToggleOnlineOnly: () => void
 }
 
 export function Sidebar({
@@ -32,6 +34,8 @@ export function Sidebar({
   onVerified,
   onYoloBadge,
   onThresholds,
+  showOnlineOnly,
+  onToggleOnlineOnly,
 }: FleetSidebarProps) {
   if (collapsed) {
     return (
@@ -177,18 +181,28 @@ export function Sidebar({
       </div>
 
       <div className="mt-4 rounded-[24px] border border-white/5 bg-[#141517] p-4 space-y-2">
-        <div className="flex justify-between items-center">
+        <div className="flex justify-between items-center mb-3">
           <span className="text-[10px] font-black text-zinc-500 uppercase tracking-widest">
             Fleet tools
           </span>
-          <motion.button
-            type="button"
-            whileTap={{ scale: 0.95 }}
-            onClick={onYoloBadge}
-            className="text-[8px] bg-emerald-500/10 text-emerald-500 px-2 py-0.5 rounded-md font-black border border-emerald-500/20 uppercase"
-          >
-            AI vision
-          </motion.button>
+          <div className="flex gap-2">
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.95 }}
+              onClick={onToggleOnlineOnly}
+              className={`text-[8px] px-2 py-0.5 rounded-md font-black border uppercase transition-colors ${showOnlineOnly ? "bg-emerald-500/20 text-emerald-400 border-emerald-500/30" : "bg-white/5 border-white/10 text-zinc-400"}`}
+            >
+              Online Only
+            </motion.button>
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.95 }}
+              onClick={onYoloBadge}
+              className="text-[8px] bg-emerald-500/10 text-emerald-500 px-2 py-0.5 rounded-md font-black border border-emerald-500/20 uppercase"
+            >
+              AI vision
+            </motion.button>
+          </div>
         </div>
         <div className="flex gap-2">
           <motion.button
