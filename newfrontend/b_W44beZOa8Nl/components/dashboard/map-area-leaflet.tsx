@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useState, useRef } from "react"
+import { useCallback, useEffect, useMemo, useState, useRef } from "react"
 import L from "leaflet"
 import { MapContainer, Marker, TileLayer, useMap, useMapEvents } from "react-leaflet"
 import "leaflet/dist/leaflet.css"
@@ -132,7 +132,9 @@ function MapChrome({
   onMapBasemapChange,
   destBounds,
   locateTarget,
+  onLocateMe,
   userLocation,
+  locationTrackingEnabled,
   footerPrimary,
   footerSecondary,
 }: {
@@ -140,7 +142,9 @@ function MapChrome({
   onMapBasemapChange: (m: MapBasemap) => void
   destBounds: L.LatLngBounds
   locateTarget: [number, number] | null
+  onLocateMe: (map: L.Map) => void
   userLocation: [number, number] | null
+  locationTrackingEnabled: boolean
   footerPrimary: string
   footerSecondary: string
 }) {
@@ -218,17 +222,13 @@ function MapChrome({
             type="button"
             whileTap={{ scale: 0.92 }}
             aria-label="Locate me"
-            onClick={() => {
-              if (!userLocation) {
-                toast.message("Your location unavailable", {
-                  description: "Allow browser location access to show your live position.",
-                })
-                return
-              }
-              map.flyTo(userLocation, Math.max(map.getZoom(), 15), { animate: true, duration: 0.6 })
-              toast.success("Centered on your location")
-            }}
-            className="flex h-11 w-11 items-center justify-center text-zinc-400 transition-colors hover:bg-white/5 hover:text-emerald-400"
+            onClick={() => onLocateMe(map)}
+            className={cn(
+              "flex h-11 w-11 items-center justify-center transition-colors",
+              locationTrackingEnabled || userLocation
+                ? "bg-sky-500/12 text-sky-300"
+                : "text-zinc-400 hover:bg-white/5 hover:text-emerald-400"
+            )}
           >
             <Locate className="h-4 w-4" />
           </motion.button>
@@ -364,34 +364,64 @@ export default function MapAreaLeaflet({
   footerSecondary,
 }: MapAreaLeafletProps) {
   const [userLocation, setUserLocation] = useState<[number, number] | null>(null)
+  const [locationTrackingEnabled, setLocationTrackingEnabled] = useState(false)
+  const locationWatchRef = useRef<number | null>(null)
 
-  useEffect(() => {
-    if (typeof window === "undefined" || !navigator.geolocation) return
+  const requestUserLocation = useCallback((map: L.Map) => {
+    if (typeof window === "undefined" || !navigator.geolocation) {
+      toast.error("Location not supported", {
+        description: "Your browser cannot provide live position data.",
+      })
+      return
+    }
 
-    const watchId = navigator.geolocation.watchPosition(
+    navigator.geolocation.getCurrentPosition(
       (position) => {
-        setUserLocation([position.coords.latitude, position.coords.longitude])
+        const coords: [number, number] = [position.coords.latitude, position.coords.longitude]
+        setUserLocation(coords)
+        map.flyTo(coords, Math.max(map.getZoom(), 15), { animate: true, duration: 0.7 })
+        toast.success("Your location locked")
+
+        if (locationWatchRef.current === null) {
+          locationWatchRef.current = navigator.geolocation.watchPosition(
+            (nextPosition) => {
+              setUserLocation([nextPosition.coords.latitude, nextPosition.coords.longitude])
+            },
+            () => {},
+            {
+              enableHighAccuracy: true,
+              maximumAge: 10_000,
+              timeout: 15_000,
+            }
+          )
+        }
+        setLocationTrackingEnabled(true)
       },
-      () => {},
+      (error) => {
+        const message =
+          error.code === error.PERMISSION_DENIED
+            ? "Allow location permission to place your marker on the map."
+            : error.code === error.TIMEOUT
+              ? "Location request timed out. Try again near open sky."
+              : "Could not fetch your current location."
+        toast.error("Location unavailable", { description: message })
+      },
       {
         enableHighAccuracy: true,
         maximumAge: 10_000,
         timeout: 15_000,
       }
     )
-
-    return () => navigator.geolocation.clearWatch(watchId)
   }, [])
 
   const mapCenter = useMemo((): [number, number] => {
     const sel = buses.find((b) => b.id === selectedBusId)
     if (sel) return [sel.lat, sel.lng]
-    if (userLocation) return userLocation
     if (buses.length === 0) return [GEHU_HUB.lat, GEHU_HUB.lng]
     const slat = buses.reduce((s, b) => s + b.lat, 0) / buses.length
     const slng = buses.reduce((s, b) => s + b.lng, 0) / buses.length
     return [slat, slng]
-  }, [buses, selectedBusId, userLocation])
+  }, [buses, selectedBusId])
 
   const destBounds = useMemo(() => {
     const pts: L.LatLngTuple[] = [[GEHU_HUB.lat, GEHU_HUB.lng]]
@@ -458,7 +488,9 @@ export default function MapAreaLeaflet({
         onMapBasemapChange={onMapBasemapChange}
         destBounds={destBounds}
         locateTarget={locateTarget}
+        onLocateMe={requestUserLocation}
         userLocation={userLocation}
+        locationTrackingEnabled={locationTrackingEnabled}
         footerPrimary={footerPrimary}
         footerSecondary={footerSecondary}
       />

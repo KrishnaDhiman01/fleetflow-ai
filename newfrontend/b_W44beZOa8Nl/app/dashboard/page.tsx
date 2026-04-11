@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation"
 import { ref, onValue } from "firebase/database"
 import { toast } from "sonner"
 import { motion, AnimatePresence } from "framer-motion"
-import { AlertTriangle } from "lucide-react"
+import { AlertTriangle, BusFront, Clock3, Route, Users } from "lucide-react"
 import { TopNavbar, type FleetAlertItem } from "@/components/dashboard/top-navbar"
 import { Sidebar, type SidebarInsight } from "@/components/dashboard/sidebar"
 import { MapArea } from "@/components/dashboard/map-area"
@@ -29,6 +29,16 @@ const basemapLabel: Record<MapBasemap, string> = {
 
 function busScore(bus: ReturnType<typeof mergeFleetSnapshot>[number]) {
   return bus.etaToHubMin + bus.seatPercent * 0.12 + bus.distanceKmToHub * 0.5
+}
+
+type CommandCard = {
+  id: string
+  label: string
+  value: string
+  detail: string
+  tone: "emerald" | "sky" | "amber" | "rose"
+  icon: typeof BusFront
+  busId?: string
 }
 
 export default function DashboardPage() {
@@ -469,6 +479,62 @@ export default function DashboardPage() {
     return alerts.slice(0, 3)
   }, [allBuses, handleGpsAlert, selectBusAndPanel])
 
+  const commandCards = useMemo<CommandCard[]>(() => {
+    const liveCount = allBuses.filter((b) => !b.isOffline).length
+    const avgLoad = allBuses.length
+      ? Math.round(allBuses.reduce((sum, bus) => sum + bus.seatPercent, 0) / allBuses.length)
+      : 0
+    const fastestBus = allBuses
+      .filter((b) => !b.isOffline)
+      .sort((a, b) => a.etaToHubMin - b.etaToHubMin)[0] ?? null
+    const busiestRoute = allBuses
+      .filter((b) => !b.isOffline)
+      .sort((a, b) => b.occupied - a.occupied)[0] ?? null
+
+    return [
+      {
+        id: "live-fleet",
+        label: "Live Fleet",
+        value: `${liveCount}/${allBuses.length || 0}`,
+        detail: liveCount === allBuses.length ? "All buses reporting" : "Realtime telemetry online",
+        tone: liveCount === allBuses.length ? "emerald" : "amber",
+        icon: BusFront,
+      },
+      {
+        id: "fastest-arrival",
+        label: "Fastest Arrival",
+        value: fastestBus ? `${fastestBus.etaToHubMin} min` : "N/A",
+        detail: fastestBus ? `${fastestBus.busNumber} on ${fastestBus.routeName}` : "Waiting for live fleet",
+        tone: "sky",
+        icon: Clock3,
+        busId: fastestBus?.id,
+      },
+      {
+        id: "crowd-load",
+        label: "Crowd Pressure",
+        value: `${avgLoad}%`,
+        detail: avgLoad >= 80 ? "Peak load window active" : "Balanced boarding right now",
+        tone: avgLoad >= 80 ? "rose" : avgLoad >= 60 ? "amber" : "emerald",
+        icon: Users,
+      },
+      {
+        id: "route-intel",
+        label: user?.role === "student" ? "Best Route Pick" : "Hot Route",
+        value: user?.role === "student" && bestRecommendedBus
+          ? bestRecommendedBus.busNumber
+          : busiestRoute?.busNumber ?? "N/A",
+        detail: user?.role === "student" && bestRecommendedBus
+          ? `${Math.max(0, bestRecommendedBus.totalSeats - bestRecommendedBus.occupied)} seats likely free`
+          : busiestRoute
+            ? `${busiestRoute.routeName} carrying top demand`
+            : "Realtime route analytics warming up",
+        tone: "emerald",
+        icon: Route,
+        busId: user?.role === "student" ? bestRecommendedBus?.id : busiestRoute?.id,
+      },
+    ]
+  }, [allBuses, bestRecommendedBus, user?.role])
+
   const footerPrimary = selectedBus
     ? selectedBus.busNumber
     : user?.role === "student" && bestRecommendedBus
@@ -530,6 +596,58 @@ export default function DashboardPage() {
         profileName={user?.name ?? "Operator"}
         profileSubtitle={profileSubtitle}
       />
+
+      <div className="shrink-0 border-b border-white/5 bg-[#0b0c0e]/85 px-6 py-4 sm:px-10">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
+          {commandCards.map((card) => {
+            const toneClasses =
+              card.tone === "rose"
+                ? "border-rose-500/20 bg-rose-500/10"
+                : card.tone === "amber"
+                  ? "border-amber-400/20 bg-amber-400/10"
+                  : card.tone === "sky"
+                    ? "border-sky-400/20 bg-sky-400/10"
+                    : "border-emerald-500/20 bg-emerald-500/10"
+
+            const iconTone =
+              card.tone === "rose"
+                ? "text-rose-300"
+                : card.tone === "amber"
+                  ? "text-amber-200"
+                  : card.tone === "sky"
+                    ? "text-sky-200"
+                    : "text-emerald-200"
+
+            const Icon = card.icon
+
+            return (
+              <motion.button
+                key={card.id}
+                type="button"
+                whileHover={{ y: -2 }}
+                whileTap={{ scale: 0.99 }}
+                onClick={() => card.busId && selectBusAndPanel(card.busId)}
+                className={`rounded-[24px] border p-4 text-left shadow-[0_12px_30px_rgba(0,0,0,0.18)] transition-colors ${toneClasses} ${card.busId ? "cursor-pointer" : "cursor-default"}`}
+              >
+                <div className="flex items-start justify-between gap-4">
+                  <div>
+                    <p className="text-[10px] font-black uppercase tracking-[0.22em] text-zinc-400">
+                      {card.label}
+                    </p>
+                    <p className="mt-2 text-2xl font-black text-white">{card.value}</p>
+                  </div>
+                  <div className={`rounded-2xl border border-white/10 p-2 ${iconTone}`}>
+                    <Icon size={18} />
+                  </div>
+                </div>
+                <p className="mt-3 text-[11px] font-bold leading-relaxed text-zinc-300/90">
+                  {card.detail}
+                </p>
+              </motion.button>
+            )
+          })}
+        </div>
+      </div>
 
       <div className="flex flex-1 min-h-0 overflow-hidden relative">
         <Sidebar
