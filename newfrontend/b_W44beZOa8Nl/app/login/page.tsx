@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect } from "react"
+import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { motion } from "framer-motion"
 import { Bus, Shield, UserCircle2 } from "lucide-react"
@@ -10,13 +10,18 @@ import { useAuth } from "@/contexts/auth-context"
 export default function LoginPage() {
   const { user, login } = useAuth()
   const router = useRouter()
+  const [email, setEmail] = useState("")
 
   useEffect(() => {
     if (user) router.replace("/dashboard")
   }, [user, router])
 
   const go = (role: "admin" | "driver" | "student") => {
-    login(role)
+    if (!email.trim() && role !== "driver") {
+        toast.error("Please enter your GEHU Email ID.");
+        return;
+    }
+    login(role, email.trim())
     toast.success(role === "admin" ? "Welcome, Admin" : role === "student" ? "Welcome, Student" : "Welcome, Driver", {
       description: "Fleet command unlocked — redirecting to dashboard.",
     })
@@ -40,9 +45,19 @@ export default function LoginPage() {
           </div>
         </div>
         <h1 className="text-center text-3xl font-black text-white tracking-tight">InstaRoute</h1>
-        <p className="text-center text-[10px] font-black text-zinc-500 uppercase tracking-[0.25em] mt-2 mb-10">
+        <p className="text-center text-[10px] font-black text-zinc-500 uppercase tracking-[0.25em] mt-2 mb-8">
           Enterprise Fleet OS
         </p>
+
+        <div className="mb-6">
+          <input
+            type="email"
+            placeholder="Enter your GEHU Email ID..."
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            className="w-full bg-white/5 border border-white/10 rounded-2xl py-4 px-4 text-sm font-bold outline-none focus:border-emerald-500/50 transition-all placeholder:text-zinc-600 text-white"
+          />
+        </div>
 
         <div className="space-y-4">
           <motion.button

@@ -15,11 +15,12 @@ export type AuthRole = "admin" | "driver" | "student"
 export type AuthUser = {
   role: AuthRole
   name: string
+  email?: string
 }
 
 type AuthContextValue = {
   user: AuthUser | null
-  login: (role: AuthRole) => void
+  login: (role: AuthRole, email?: string) => void
   logout: () => void
 }
 
@@ -47,13 +48,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(readStoredUser())
   }, [])
 
-  const login = useCallback((role: AuthRole) => {
+  const login = useCallback((role: AuthRole, email?: string) => {
     const next: AuthUser =
       role === "admin"
-        ? { role: "admin", name: "Fleet Admin" }
+        ? { role: "admin", name: email ? email.split('@')[0] : "Fleet Admin", email }
         : role === "student"
-        ? { role: "student", name: "Student Access" }
-        : { role: "driver", name: "Driver" }
+        ? { role: "student", name: email ? email.split('@')[0] : "Student Access", email }
+        : { role: "driver", name: email ? email.split('@')[0] : "Driver", email }
     localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
     setUser(next)
   }, [])

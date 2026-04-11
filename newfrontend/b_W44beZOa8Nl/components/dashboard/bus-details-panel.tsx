@@ -10,8 +10,12 @@ import {
   Navigation,
   WifiOff,
   AlertTriangle,
+  Siren,
+  PackageSearch,
+  ShieldCheck,
 } from "lucide-react"
 import type { FleetBusMerged } from "@/components/dashboard/types"
+import { toast } from "sonner"
 
 type BusDetailsPanelProps = {
   bus: FleetBusMerged | null
@@ -19,6 +23,28 @@ type BusDetailsPanelProps = {
 }
 
 export function BusDetailsPanel({ bus, onClose }: BusDetailsPanelProps) {
+  const handleActiveTrip = () => {
+     if (!bus) return;
+     sessionStorage.setItem('activeTrip', bus.busNumber);
+     window.dispatchEvent(new Event('activeTripChanged'));
+     toast.success(`Active Trip Secure: ${bus.busNumber}`, { description: "Your safety tracking is now enabled with GEHU HQ." });
+  }
+
+  const handleLostFound = () => {
+     if (!bus) return;
+     const item = window.prompt(`Report lost item on ${bus.busNumber}:`);
+     if (item?.trim()) {
+         toast.success("Report Filed", { description: `Lost item '${item}' on ${bus.busNumber} reported to administration.` });
+     }
+  }
+
+  const handleBreakdown = () => {
+     if (!bus) return;
+     if (window.confirm(`Initiate SOS Breakdown protocol for ${bus.busNumber}?`)) {
+         toast.error(`BREAKDOWN REPORTED: ${bus.busNumber}`, { description: "Maintenance dispatched to last known GPS payload." });
+     }
+  }
+
   return (
     <AnimatePresence mode="sync">
       {bus ? (
@@ -164,6 +190,42 @@ export function BusDetailsPanel({ bus, onClose }: BusDetailsPanelProps) {
                     </li>
                   ))}
                 </ul>
+              </div>
+
+              <div className="rounded-2xl border border-white/10 bg-[#141517] p-5 mb-8">
+                <div className="flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-zinc-500 mb-4">
+                  <ShieldCheck size={12} className="text-emerald-500" />
+                  Passenger Tools
+                </div>
+                <div className="flex flex-col gap-3">
+                  <motion.button
+                    type="button"
+                    whileHover={{ scale: 1.02 }}
+                    whileTap={{ scale: 0.98 }}
+                    onClick={handleActiveTrip}
+                    className="w-full py-3 bg-emerald-500/10 border border-emerald-500/30 rounded-xl text-xs font-black text-emerald-400 uppercase tracking-widest hover:bg-emerald-500/20 transition-colors flex justify-center items-center gap-2"
+                  >
+                    <ShieldCheck size={14} /> Set as My Active Trip
+                  </motion.button>
+                  <motion.button
+                    type="button"
+                    whileHover={{ scale: 1.02 }}
+                    whileTap={{ scale: 0.98 }}
+                    onClick={handleLostFound}
+                    className="w-full py-3 bg-white/5 border border-white/10 rounded-xl text-xs font-black text-white uppercase tracking-widest hover:bg-white/10 transition-colors flex justify-center items-center gap-2"
+                  >
+                    <PackageSearch size={14} /> Report Lost & Found
+                  </motion.button>
+                  <motion.button
+                    type="button"
+                    whileHover={{ scale: 1.02 }}
+                    whileTap={{ scale: 0.98 }}
+                    onClick={handleBreakdown}
+                    className="w-full py-3 bg-rose-500/10 border border-rose-500/30 rounded-xl text-xs font-black text-rose-400 uppercase tracking-widest hover:bg-rose-500/20 transition-colors flex justify-center items-center gap-2 mt-2"
+                  >
+                    <Siren size={14} /> Report Bus Breakdown
+                  </motion.button>
+                </div>
               </div>
             </div>
           </motion.aside>

@@ -33,6 +33,7 @@ export default function DashboardPage() {
   const [busesMap, setBusesMap] = useState<Record<string, FirebaseBusRow>>({})
   const [excelData, setExcelData] = useState<Record<string, FleetBusMetadata>>({})
   const [legacyBus1, setLegacyBus1] = useState<FirebaseBusRow | null>(null)
+  const [activeTripId, setActiveTripId] = useState<string | null>(null)
   const [lastSeen, setLastSeen] = useState<Record<string, number>>({})
   const [tick, setTick] = useState(0)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
@@ -45,6 +46,13 @@ export default function DashboardPage() {
   const [selectedBusId, setSelectedBusId] = useState<string | null>(null)
   const [detailsOpen, setDetailsOpen] = useState(false)
   const criticalToastRef = useRef<Set<string>>(new Set())
+
+  useEffect(() => {
+    setActiveTripId(sessionStorage.getItem('activeTrip'));
+    const listener = () => setActiveTripId(sessionStorage.getItem('activeTrip'));
+    window.addEventListener('activeTripChanged', listener);
+    return () => window.removeEventListener('activeTripChanged', listener);
+  }, []);
 
   useEffect(() => {
     const id = setInterval(() => setTick((t) => t + 1), 5000)
@@ -332,8 +340,7 @@ export default function DashboardPage() {
     ? `${selectedBus.routeName} · ${selectedBus.distanceKmToHub.toFixed(2)} km → GEHU · ${selectedBus.occupied} pax · ${selectedBus.isOffline ? "OFFLINE" : "LIVE"}`
     : `${filteredBuses.length} visible · ${allBuses.length} tracked · ${basemapLabel[mapBasemap]}`
 
-  const profileSubtitle =
-    user?.role === "admin" ? "Admin console" : "Driver link"
+  const profileSubtitle = activeTripId ? `Active Trip: ${activeTripId}` : (user?.email || (user?.role === "admin" ? "Admin console" : user?.role === "student" ? "Student Access" : "Driver link"))
 
   return (
     <div className="h-screen flex flex-col overflow-hidden bg-background text-foreground">
