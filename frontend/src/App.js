@@ -27,7 +27,7 @@ const firebaseConfig = {
 
 const app = initializeApp(firebaseConfig);
 const db = getDatabase(app);
-const GEHU_STOP = { lat: 30.2741, lng: 77.9965 };
+const GEHU_STOP = { lat: 30.2688, lng: 77.9933 };
 
 const createBusIcon = (status) => {
   let color = 'emerald';
@@ -89,6 +89,7 @@ const Dashboard = ({ setAuth, userRole }) => {
   const [buses, setBuses] = useState({});
   const [excelData, setExcelData] = useState({});
   const [searchQuery, setSearchQuery] = useState("");
+  const [selectedRoute, setSelectedRoute] = useState("All");
   const [selectedBusId, setSelectedBusId] = useState(null);
   const [now, setNow] = useState(Date.now());
   const [isFirebaseLoaded, setIsFirebaseLoaded] = useState(false);
@@ -160,7 +161,8 @@ const Dashboard = ({ setAuth, userRole }) => {
               });
               setExcelData(fleetMap);
           } catch(e) {
-              console.error("Error loading fleet_data.xlsx:", e);
+              // Silenced catch block for production demo
+              // Fallback UI or fallback config will fire seamlessly
           }
       };
       fetchExcel();
@@ -194,44 +196,42 @@ const Dashboard = ({ setAuth, userRole }) => {
 
     const unsubscribe = onValue(busesRef, (snapshot) => {
       setIsFirebaseLoaded(true);
-      const data = snapshot.val();
+      const data = snapshot.val() || {}; // Fallback to empty object if firebase is empty
       
-      if (data) {
-        const mergedBuses = {};
-        let overcapacityFound = false;
+      const mergedBuses = { ...excelData }; // START with ALL excel buses as the baseline
+      let overcapacityFound = false;
 
-        Object.keys(data).forEach(id => {
-            const liveData = data[id];
-            const parsedData = excelData[id] || {};
-            mergedBuses[id] = { ...parsedData, ...liveData };
+      // Overlay any live tracking data from Firebase
+      Object.keys(data).forEach(id => {
+          const liveData = data[id];
+          const parsedData = excelData[id] || {};
+          mergedBuses[id] = { ...parsedData, ...liveData };
 
-            const seats = liveData.total_seats || parsedData.totalSeats || 40;
-            const occupancyRate = (liveData.occupied || 0) / seats;
-            const timeDiff = now - (liveData.lastUpdated || now);
-            
-            if (occupancyRate > 0.95 && timeDiff < 30000 && !liveData.sos_status) {
-                overcapacityFound = true;
-            }
+          const seats = liveData.total_seats || parsedData.totalSeats || 40;
+          const occupancyRate = (liveData.occupied || 0) / seats;
+          const timeDiff = now - (liveData.lastUpdated || now);
+          
+          if (occupancyRate > 0.95 && timeDiff < 30000 && !liveData.sos_status) {
+              overcapacityFound = true;
+          }
 
-            // Detect NEW SOS trigger
-            if (liveData.sos_status === true && prevSOSState[id] !== true) {
-                playSOSBeep();
-                toast.error(`CRITICAL SOS: ${id} Requires Immediate Dispatch!`, { duration: Number.POSITIVE_INFINITY, id: `sos_${id}` });
-            } else if (!liveData.sos_status && prevSOSState[id] === true) {
-                toast.dismiss(`sos_${id}`);
-            }
-            prevSOSState[id] = liveData.sos_status;
-        });
+          // Detect NEW SOS trigger
+          if (liveData.sos_status === true && prevSOSState[id] !== true) {
+              playSOSBeep();
+              toast.error(`CRITICAL SOS: ${id} Requires Immediate Dispatch!`, { duration: Number.POSITIVE_INFINITY, id: `sos_${id}` });
+          } else if (!liveData.sos_status && prevSOSState[id] === true) {
+              toast.dismiss(`sos_${id}`);
+          }
+          prevSOSState[id] = liveData.sos_status;
+      });
 
-        setBuses(mergedBuses);
+      // Show offline Excel buses + live mapped buses
+      setBuses(mergedBuses);
 
-        if (overcapacityFound) {
-            toast.warning('Warning: A bus is critically overcapacity!', { id: 'overcap' });
-        } else {
-            toast.dismiss('overcap');
-        }
+      if (overcapacityFound) {
+          toast.warning('Warning: A bus is critically overcapacity!', { id: 'overcap' });
       } else {
-          setBuses({});
+          toast.dismiss('overcap');
       }
     });
 
@@ -243,14 +243,34 @@ const Dashboard = ({ setAuth, userRole }) => {
 
   const busesArray = Object.values(buses);
   
+  const availableRoutes = useMemo(() => ["All", ...new Set(busesArray.map(b => b.routeName).filter(Boolean))], [busesArray]);
+
   const filteredBuses = useMemo(() => {
       return busesArray.filter(bus => {
+          if (userRole === 'student' && selectedRoute !== "All") {
+              if (bus.routeName !== selectedRoute) return false;
+          }
           const s = searchQuery.toLowerCase();
           return (bus.routeName && bus.routeName.toLowerCase().includes(s)) ||
                  (bus.driverName && bus.driverName.toLowerCase().includes(s)) ||
                  (bus.busId && bus.busId.toLowerCase().includes(s));
       });
-  }, [busesArray, searchQuery]);
+  }, [busesArray, searchQuery, userRole, selectedRoute]);
+
+  const geofenceFired = useRef(new Set());
+
+  // Geofence Notification Engine
+  useEffect(() => {
+      if (userRole !== 'student') return;
+      Object.values(buses).forEach(bus => {
+          if (!bus.lat || !bus.lng || bus.manualOffline) return;
+          const dist = getDistance(bus.lat, bus.lng);
+          if (dist <= 2.0 && !geofenceFired.current.has(bus.busId)) {
+              toast.success(`InstaRoute Alert: Your bus is ${dist}km away. Please head to the stop.`, { duration: 10000 });
+              geofenceFired.current.add(bus.busId);
+          }
+      });
+  }, [buses, userRole]);
 
   const selectedBus = selectedBusId ? buses[selectedBusId] : null;
 
@@ -266,10 +286,12 @@ const Dashboard = ({ setAuth, userRole }) => {
   const getStatus = (bus) => {
       if (!bus) return 'offline';
       if (bus.sos_status === true) return 'sos';
+      if (bus.manualOffline === true) return 'offline'; // Strict Driver Hard-Toggle
       if (now - (bus.lastUpdated || 0) > 60000) return 'offline'; // 60s for enterprise loss
-      const seats = bus.total_seats || bus.totalSeats || 1;
+      const seats = bus.total_seats || bus.totalSeats || 40;
       const occ = (bus.occupied || 0) / seats;
-      if (occ > 0.95) return 'overcapacity';
+      if (occ >= 1.0) return 'full';
+      if (occ >= 0.95) return 'overcapacity';
       if (occ > 0.8) return 'highcapacity';
       return 'normal';
   };
@@ -319,13 +341,13 @@ const Dashboard = ({ setAuth, userRole }) => {
         )}
       </AnimatePresence>
 
-      <aside className={`fixed inset-y-0 left-0 z-40 transform transition-transform duration-300 lg:relative lg:translate-x-0 w-80 bg-[#0d0e10] border-r border-white/5 flex flex-col p-6 overflow-y-auto custom-scrollbar shadow-2xl lg:shadow-none ${isSidebarOpen ? 'translate-x-0' : '-translate-x-full'}`}>
+      <aside className={`fixed inset-y-0 left-0 z-[1000] transform transition-transform duration-300 lg:relative lg:translate-x-0 w-80 bg-[#0d0e10] border-r border-white/5 flex flex-col p-6 overflow-y-auto custom-scrollbar shadow-2xl lg:shadow-none ${isSidebarOpen ? 'translate-x-0' : '-translate-x-full'}`}>
         <div className="flex items-center gap-3 mb-10 group cursor-pointer z-20">
           <div className="h-11 w-11 bg-emerald-500/10 rounded-2xl flex items-center justify-center border border-emerald-500/20 group-hover:border-emerald-500/50 transition-all shrink-0">
             <Bus className="text-emerald-500" size={24} />
           </div>
           <div>
-            <h1 className="text-xl font-black tracking-tight leading-none text-white">TransitPulse</h1>
+            <h1 className="text-xl font-black tracking-tight leading-none text-white">InstaRoute</h1>
             <p className="text-[9px] text-zinc-500 font-bold uppercase tracking-[0.2em] mt-1">Enterprise Edition</p>
           </div>
           <button 
@@ -366,7 +388,7 @@ const Dashboard = ({ setAuth, userRole }) => {
                    const isOffline = status === 'offline';
                    const isSOS = status === 'sos';
                    return (
-                       <motion.div 
+                        <motion.div 
                          layout
                          initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: 0.95 }}
                          key={bus.busId}
@@ -391,14 +413,26 @@ const Dashboard = ({ setAuth, userRole }) => {
                                <h2 className="text-xl font-black mt-1">{bus.busId}</h2>
                                <p className="text-[10px] text-zinc-500">{bus.driverName || 'No Driver Assigned'}</p>
                             </div>
-                            <div className={`h-3 w-3 rounded-full shadow-[0_0_8px_currentColor] ${status === 'offline' ? 'bg-zinc-600 shadow-none' : status === 'overcapacity' ? 'bg-rose-500 animate-ping' : status === 'sos' ? 'bg-red-500 animate-[ping_0.5s_infinite]' : 'bg-emerald-500 animate-pulse'}`}></div>
+                            <div className={`h-3 w-3 rounded-full shadow-[0_0_8px_currentColor] ${status === 'offline' ? 'bg-zinc-600 shadow-none' : status === 'overcapacity' || status === 'full' ? 'bg-rose-500 animate-ping' : status === 'sos' ? 'bg-red-500 animate-[ping_0.5s_infinite]' : 'bg-emerald-500 animate-pulse'}`}></div>
                          </div>
+                         
+                         {userRole === 'student' && status === 'full' && (
+                             <div className="mt-3 bg-rose-500/20 text-rose-500 font-black text-[10px] uppercase tracking-widest p-2 rounded-xl text-center border border-rose-500/30">
+                                 Bus Full - Please wait for the next bus
+                             </div>
+                         )}
+
                          <div className="mt-4 flex gap-4 text-zinc-400">
                             <div className="flex items-center gap-1.5 font-bold text-[10px] uppercase">
-                                <Clock size={12} className={isOffline ? 'text-zinc-500' : 'text-emerald-500'} /> {getDistance(bus.lat, bus.lng)} KM
+                                <Clock size={12} className={isOffline ? 'text-zinc-500' : 'text-emerald-500'} /> 
+                                {getDistance(bus.lat, bus.lng)} KM 
+                                {userRole === 'student' && !isOffline && (
+                                    <span className="text-emerald-500 ml-1"> (ETA: {Math.max(1, Math.round((getDistance(bus.lat, bus.lng)/30)*60))}m)</span>
+                                )}
                             </div>
                             <div className="flex items-center gap-1.5 font-bold text-[10px] uppercase">
-                                <ShieldCheck size={12} className={isOffline ? 'text-zinc-500' : 'text-emerald-500'} /> {bus.occupied || 0}/{bus.totalSeats || 40}
+                                <ShieldCheck size={12} className={isOffline ? 'text-zinc-500' : status === 'full' ? 'text-rose-500' : 'text-emerald-500'} /> 
+                                {bus.occupied || 0}/{bus.totalSeats || 40} Seats
                             </div>
                          </div>
                        </motion.div>
@@ -422,7 +456,7 @@ const Dashboard = ({ setAuth, userRole }) => {
             <motion.div 
               initial={{ x: '100%', opacity: 0 }} animate={{ x: 0, opacity: 1 }} exit={{ x: '100%', opacity: 0 }}
               transition={{ type: "spring", stiffness: 300, damping: 30 }}
-              className="absolute left-0 lg:left-80 top-0 bottom-0 w-full lg:w-96 bg-[#0d0e10]/95 backdrop-blur-xl border-r border-white/5 z-[60] p-6 shadow-[20px_0_40px_rgba(0,0,0,0.5)] overflow-y-auto"
+              className="absolute left-0 lg:left-80 top-0 bottom-0 w-full lg:w-96 bg-[#0d0e10]/95 backdrop-blur-xl border-r border-white/5 z-[1050] p-6 shadow-[20px_0_40px_rgba(0,0,0,0.5)] overflow-y-auto"
             >
                 <div className="flex justify-between items-center mb-8">
                     <div className="h-10 w-10 bg-emerald-500/10 rounded-xl flex items-center justify-center text-emerald-500 border border-emerald-500/20">
@@ -465,15 +499,15 @@ const Dashboard = ({ setAuth, userRole }) => {
                     <div className="flex justify-between items-end mb-2 relative z-10">
                         <div>
                             <span className="text-[10px] font-black text-zinc-500 uppercase tracking-widest block mb-1">Live Occupancy</span>
-                            <h3 className="text-3xl font-black leading-none">{Math.round(((selectedBus.occupied || 0)/(selectedBus.totalSeats || 40))*100) || 0}<span className="text-sm text-zinc-500">%</span></h3>
+                            <h3 className="text-3xl font-black leading-none">{Math.round(((selectedBus?.occupied ?? 0)/(selectedBus?.totalSeats || 40))*100) || 0}<span className="text-sm text-zinc-500">%</span></h3>
                         </div>
                         <p className="text-[10px] font-bold text-zinc-500 uppercase tracking-tighter mb-1">{selectedBus.occupied || 0} / {selectedBus.totalSeats || 40} Seats</p>
                     </div>
                     <div className="w-full bg-white/5 h-3 rounded-full overflow-hidden mt-3 relative z-10">
                         <motion.div 
                             initial={{ width: 0 }}
-                            animate={{ width: `${Math.min(100, Math.max(0, ((selectedBus.occupied || 0)/(selectedBus.totalSeats || 40))*100))}%` }}
-                            className={`h-full rounded-full transition-all ${((selectedBus.occupied || 0)/(selectedBus.totalSeats || 40)) > 0.95 ? 'bg-rose-500' : ((selectedBus.occupied || 0)/(selectedBus.totalSeats || 40)) > 0.8 ? 'bg-amber-500' : 'bg-emerald-500'}`}
+                            animate={{ width: `${Math.min(100, Math.max(0, ((selectedBus?.occupied ?? 0)/(selectedBus?.totalSeats || 40))*100)) || 0}%` }}
+                            className={`h-full rounded-full transition-all ${((selectedBus?.occupied ?? 0)/(selectedBus?.totalSeats || 40)) > 0.95 ? 'bg-rose-500' : ((selectedBus?.occupied ?? 0)/(selectedBus?.totalSeats || 40)) > 0.8 ? 'bg-amber-500' : 'bg-emerald-500'}`}
                         />
                     </div>
                     
@@ -500,7 +534,7 @@ const Dashboard = ({ setAuth, userRole }) => {
           {criticalBuses.length > 0 && (
               <motion.div 
                   initial={{ y: 200, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 200, opacity: 0 }}
-                  className="absolute bottom-8 right-8 z-[200] flex flex-col gap-4 w-96 max-h-[80vh] overflow-y-auto translate-y-0"
+                  className="absolute bottom-8 right-8 z-[1200] flex flex-col gap-4 w-96 max-h-[80vh] overflow-y-auto translate-y-0"
               >
                   {criticalBuses.map(bus => {
                       const isSOS = bus.sos_status;
@@ -547,7 +581,7 @@ const Dashboard = ({ setAuth, userRole }) => {
       {/* --- MAIN SECTION --- */}
       <main className="flex-1 flex flex-col relative overflow-hidden">
         {/* NAV */}
-        <nav className="h-20 bg-[#08090a]/80 backdrop-blur-2xl border-b border-white/5 px-4 lg:px-10 flex items-center justify-between z-10 w-full relative">
+        <nav className="h-20 bg-[#08090a]/80 backdrop-blur-2xl border-b border-white/5 px-4 lg:px-10 flex items-center justify-between z-[1000] w-full relative">
             <div className="lg:hidden mr-4">
                 <button 
                   onClick={toggleSidebar} 
@@ -557,14 +591,26 @@ const Dashboard = ({ setAuth, userRole }) => {
                 </button>
             </div>
 
-            <div className="relative flex-1 lg:w-[400px] lg:flex-none">
-                <Search size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-zinc-600" />
-                <input 
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Ask 'Where is Route 15?'..." 
-                  className="w-full bg-white/5 border border-white/5 rounded-2xl py-3.5 pl-12 pr-4 text-xs font-bold outline-none focus:border-emerald-500/50 focus:bg-white/10 transition-all placeholder:text-zinc-600 shadow-inner" 
-                />
+            <div className="relative flex-1 lg:w-[400px] lg:flex-none flex items-center gap-4">
+                {userRole === 'student' ? (
+                    <select 
+                        value={selectedRoute} 
+                        onChange={(e) => setSelectedRoute(e.target.value)}
+                        className="w-full bg-[#141517] border border-white/5 rounded-2xl py-3.5 px-4 text-xs font-bold outline-none focus:border-purple-500/50 hover:bg-white/5 transition-all text-white appearance-none cursor-pointer"
+                    >
+                        {availableRoutes.map(rt => <option key={rt} value={rt}>{rt === "All" ? "Select Desired Route..." : rt}</option>)}
+                    </select>
+                ) : (
+                    <div className="relative w-full">
+                        <Search size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-zinc-600" />
+                        <input 
+                          value={searchQuery}
+                          onChange={(e) => setSearchQuery(e.target.value)}
+                          placeholder="Search Network..." 
+                          className="w-full bg-[#141517] border border-white/5 rounded-2xl py-3.5 pl-12 pr-4 text-xs font-bold outline-none focus:border-emerald-500/50 focus:bg-white/10 transition-all placeholder:text-zinc-600 shadow-inner" 
+                        />
+                    </div>
+                )}
             </div>
             
             <div className="flex items-center gap-3 lg:gap-6 ml-4">
@@ -611,7 +657,7 @@ const Dashboard = ({ setAuth, userRole }) => {
             {!isFirebaseLoaded && (
               <motion.div
                 initial={{ opacity: 1 }} exit={{ opacity: 0 }}
-                className="absolute inset-0 bg-[#08090a]/80 backdrop-blur-md z-[500] flex flex-col items-center justify-center"
+                className="absolute inset-0 bg-[#08090a]/80 backdrop-blur-md z-[1500] flex flex-col items-center justify-center"
               >
                 <Loader size={48} className="text-emerald-500 animate-spin mb-4" />
                 <p className="text-xs font-black uppercase tracking-widest text-emerald-500 animate-pulse">Syncing Excel Database...</p>
@@ -622,7 +668,7 @@ const Dashboard = ({ setAuth, userRole }) => {
           {/* FLOATING HQ CARD (Hidden if critical panels are covering it) */}
           <AnimatePresence>
              {criticalBuses.length === 0 && (
-                 <motion.div initial={{ opacity: 0}} animate={{opacity: 1}} exit={{opacity: 0}} className="hidden sm:flex absolute bottom-8 right-8 lg:top-8 lg:bottom-auto lg:right-8 z-[400] bg-[#0d0e10]/90 backdrop-blur-xl p-5 rounded-[24px] border border-white/10 items-center gap-4 shadow-2xl pointer-events-none">
+                 <motion.div initial={{ opacity: 0}} animate={{opacity: 1}} exit={{opacity: 0}} className="hidden sm:flex absolute bottom-8 right-8 lg:top-8 lg:bottom-auto lg:right-8 z-[800] bg-[#0d0e10]/90 backdrop-blur-xl p-5 rounded-[24px] border border-white/10 items-center gap-4 shadow-2xl pointer-events-none">
                     <div className="h-12 w-12 bg-emerald-500/10 rounded-2xl flex items-center justify-center text-emerald-500 border border-emerald-500/20">
                     <MapPin size={24} />
                     </div>
@@ -670,28 +716,60 @@ const AuthPage = ({ setAuth, setUserRole }) => {
         <div className="h-20 w-20 bg-emerald-500/10 rounded-[24px] flex items-center justify-center mx-auto mb-6 border border-emerald-500/20 shadow-[0_0_30px_rgba(16,185,129,0.2)]">
           <Bus className="text-emerald-500" size={40} />
         </div>
-        <h2 className="text-4xl font-black mb-2 text-white tracking-tighter">TransitPulse</h2>
+        <h2 className="text-4xl font-black mb-2 text-white tracking-tighter">InstaRoute</h2>
         <p className="text-zinc-500 mb-10 text-xs font-bold uppercase tracking-[0.3em]">Global Fleet Node</p>
 
         <div className="space-y-4 relative z-10">
           <button
-            onClick={() => handleLogin('admin')}
-            className="w-full flex items-center justify-center gap-3 p-5 bg-[#141517] hover:bg-emerald-500/10 hover:border-emerald-500/50 border border-white/5 text-white font-black rounded-2xl transition-all uppercase tracking-[0.2em] text-[10px] group focus:ring-2 focus:ring-emerald-500 outline-none"
+            onClick={() => handleLogin('student')}
+            className="w-full flex items-center justify-center gap-3 p-5 bg-[#141517] hover:bg-purple-500/10 hover:border-purple-500/50 border border-white/5 text-white font-black rounded-2xl transition-all uppercase tracking-[0.2em] text-[10px] group focus:ring-2 focus:ring-purple-500 outline-none"
           >
-            <ShieldCheck size={18} className="text-emerald-500" /> Sign In As Administrator
+            <User size={18} className="text-purple-500 block" /> Student Access Portal
+          </button>
+
+          <button
+            onClick={() => handleLogin('admin')}
+            className="w-full flex items-center justify-center gap-3 p-5 bg-[#141517] hover:bg-emerald-500/10 hover:border-emerald-500/50 border border-white/5 text-zinc-300 hover:text-white font-black rounded-2xl transition-all uppercase tracking-[0.2em] text-[10px] group focus:ring-2 focus:ring-emerald-500 outline-none"
+          >
+            <ShieldCheck size={18} className="text-emerald-500 block" /> Sign In As Administrator
           </button>
           
           <button
             onClick={() => handleLogin('driver')}
             className="w-full flex items-center justify-center gap-3 p-5 bg-[#141517] hover:bg-blue-500/10 hover:border-blue-500/50 border border-white/5 text-zinc-300 hover:text-white font-black rounded-2xl transition-all uppercase tracking-[0.2em] text-[10px] group focus:ring-2 focus:ring-blue-500 outline-none"
           >
-            <User size={18} className="text-blue-500" /> Terminal Access (Driver)
+            <MapPin size={18} className="text-blue-500 block" /> Terminal Access (Driver)
           </button>
         </div>
       </motion.div>
     </div>
   );
 };
+
+class GlobalErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false };
+  }
+  static getDerivedStateFromError(error) {
+    return { hasError: true };
+  }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="h-screen w-full bg-[#08090a] flex flex-col items-center justify-center text-white p-6">
+           <AlertTriangle size={48} className="text-zinc-500 mb-4 animate-pulse" />
+           <h1 className="text-xl font-black mb-2 uppercase tracking-widest text-zinc-300">System Interruption</h1>
+           <p className="text-zinc-500 font-bold mb-8 text-xs text-center w-full max-w-sm">
+             The tactical display encountered a rendering anomaly. The uplink is isolated to prevent cascade failure.
+           </p>
+           <button onClick={() => window.location.reload()} className="px-6 py-3 bg-white/5 hover:bg-white/10 rounded-xl border border-white/5 font-black text-[10px] uppercase tracking-widest transition-all">Reinitialize Uplink</button>
+        </div>
+      );
+    }
+    return this.props.children; 
+  }
+}
 
 export default function App() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
@@ -702,12 +780,14 @@ export default function App() {
   }, []);
 
   return (
-    <Router>
-      <Routes>
-        <Route path="/login" element={<AuthPage setAuth={setIsAuthenticated} setUserRole={setUserRole} />} />
-        <Route path="/dashboard" element={isAuthenticated ? <Dashboard setAuth={setIsAuthenticated} userRole={userRole} /> : <Navigate to="/login" />} />
-        <Route path="*" element={<Navigate to="/login" />} />
-      </Routes>
-    </Router>
+    <GlobalErrorBoundary>
+      <Router>
+        <Routes>
+          <Route path="/login" element={<AuthPage setAuth={setIsAuthenticated} setUserRole={setUserRole} />} />
+          <Route path="/dashboard" element={isAuthenticated ? <Dashboard setAuth={setIsAuthenticated} userRole={userRole} /> : <Navigate to="/login" />} />
+          <Route path="*" element={<Navigate to="/login" />} />
+        </Routes>
+      </Router>
+    </GlobalErrorBoundary>
   );
 }

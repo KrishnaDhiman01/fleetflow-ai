@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>TransitPulse | Driver Interface</title>
+  <title>InstaRoute | Driver Interface</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/framer-motion/10.16.4/framer-motion.js"></script>
 </head>
@@ -45,6 +45,7 @@
     let watchId = null;
     let lastPatchTime = 0;
     let sosActive = false;
+    let isManualOffline = true;
 
     function setStatus(text, variant) {
       const el = document.getElementById("status");
@@ -71,6 +72,8 @@
         return;
       }
 
+      isManualOffline = false;
+      patchFirebaseData({ manualOffline: false });
       setStatus("Connecting to satellites...", "warn");
 
       watchId = navigator.geolocation.watchPosition(
@@ -110,7 +113,9 @@
         watchId = null;
       }
       lastPatchTime = 0;
-      setStatus("Shift ended. Tracking halted.", "muted");
+      isManualOffline = true;
+      patchFirebaseData({ manualOffline: true });
+      setStatus("Shift ended. Status: OFFLINE.", "muted");
       document.getElementById("stopBtn").classList.add("hidden");
       document.getElementById("startBtn").classList.remove("hidden");
     }
