@@ -1,6 +1,6 @@
 "use client"
 
-import { Bus, LogOut, ShieldCheck, Activity, ChevronRight, WifiOff, AlertTriangle } from "lucide-react"
+import { Bus, LogOut, ShieldCheck, Activity, ChevronRight, WifiOff, AlertTriangle, Siren } from "lucide-react"
 import { motion, AnimatePresence } from "framer-motion"
 import type { FleetBusMerged } from "@/components/dashboard/types"
 
@@ -138,6 +138,11 @@ export function Sidebar({
                       <p className="text-[11px] text-zinc-500 font-bold truncate">{bus.driverName}</p>
                     </div>
                     <div className="shrink-0 flex flex-col items-end gap-1">
+                      {bus.isSos && (
+                        <span className="flex items-center gap-0.5 text-[9px] font-black uppercase text-rose-300 animate-pulse">
+                          <Siren size={10} /> SOS
+                        </span>
+                      )}
                       {bus.isCritical && (
                         <span className="flex items-center gap-0.5 text-[9px] font-black uppercase text-rose-400">
                           <AlertTriangle size={10} /> Full

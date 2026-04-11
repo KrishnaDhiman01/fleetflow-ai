@@ -20,9 +20,16 @@ import { toast } from "sonner"
 type BusDetailsPanelProps = {
   bus: FleetBusMerged | null
   onClose: () => void
+  onTriggerSos: (bus: FleetBusMerged) => Promise<void> | void
+  sosSubmitting?: boolean
 }
 
-export function BusDetailsPanel({ bus, onClose }: BusDetailsPanelProps) {
+export function BusDetailsPanel({
+  bus,
+  onClose,
+  onTriggerSos,
+  sosSubmitting = false,
+}: BusDetailsPanelProps) {
   const handleActiveTrip = () => {
      if (!bus) return;
      sessionStorage.setItem('activeTrip', bus.busNumber);
@@ -38,10 +45,14 @@ export function BusDetailsPanel({ bus, onClose }: BusDetailsPanelProps) {
      }
   }
 
-  const handleBreakdown = () => {
+  const handleBreakdown = async () => {
      if (!bus) return;
+     if (bus.isSos) {
+         toast.message(`SOS already active: ${bus.busNumber}`, { description: "Emergency response is already in progress." });
+         return;
+     }
      if (window.confirm(`Initiate SOS Breakdown protocol for ${bus.busNumber}?`)) {
-         toast.error(`BREAKDOWN REPORTED: ${bus.busNumber}`, { description: "Maintenance dispatched to last known GPS payload." });
+         await onTriggerSos(bus);
      }
   }
 
@@ -124,6 +135,20 @@ export function BusDetailsPanel({ bus, onClose }: BusDetailsPanelProps) {
                     </p>
                     <p className="text-[10px] text-rose-200/80 mt-0.5">
                       Over 95% capacity — dispatch backup or hold boarding.
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              {bus.isSos && (
+                <div className="flex items-center gap-3 rounded-2xl border border-rose-500/50 bg-rose-500/15 px-4 py-3 shadow-[0_0_32px_rgba(244,63,94,0.18)]">
+                  <Siren className="h-5 w-5 text-rose-400 shrink-0" />
+                  <div>
+                    <p className="text-xs font-black text-rose-200 uppercase tracking-wide">
+                      SOS active
+                    </p>
+                    <p className="text-[10px] text-rose-100/75 mt-0.5">
+                      Driver or passenger emergency has been escalated to HQ.
                     </p>
                   </div>
                 </div>
@@ -221,9 +246,10 @@ export function BusDetailsPanel({ bus, onClose }: BusDetailsPanelProps) {
                     whileHover={{ scale: 1.02 }}
                     whileTap={{ scale: 0.98 }}
                     onClick={handleBreakdown}
-                    className="w-full py-3 bg-rose-500/10 border border-rose-500/30 rounded-xl text-xs font-black text-rose-400 uppercase tracking-widest hover:bg-rose-500/20 transition-colors flex justify-center items-center gap-2 mt-2"
+                    disabled={sosSubmitting || bus.isSos}
+                    className="w-full py-3 bg-rose-500/10 border border-rose-500/30 rounded-xl text-xs font-black text-rose-400 uppercase tracking-widest hover:bg-rose-500/20 transition-colors flex justify-center items-center gap-2 mt-2 disabled:cursor-not-allowed disabled:opacity-70"
                   >
-                    <Siren size={14} /> Report Bus Breakdown
+                    <Siren size={14} /> {sosSubmitting ? "Sending SOS..." : bus.isSos ? "SOS Active" : "Report Bus Breakdown"}
                   </motion.button>
                 </div>
               </div>

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
-import { ref, onValue } from "firebase/database"
+import { ref, onValue, update } from "firebase/database"
 import { toast } from "sonner"
 import { motion, AnimatePresence } from "framer-motion"
 import { AlertTriangle } from "lucide-react"
@@ -45,6 +45,7 @@ export default function DashboardPage() {
   const [unreadAlerts, setUnreadAlerts] = useState(1)
   const [selectedBusId, setSelectedBusId] = useState<string | null>(null)
   const [detailsOpen, setDetailsOpen] = useState(false)
+  const [sosSubmittingId, setSosSubmittingId] = useState<string | null>(null)
   const criticalToastRef = useRef<Set<string>>(new Set())
 
   useEffect(() => {
@@ -384,6 +385,44 @@ export default function DashboardPage() {
     setSearchPanelOpen(false)
   }, [])
 
+  const handleTriggerSos = useCallback(async (busId: string) => {
+    const bus = allBuses.find((entry) => entry.id === busId)
+    if (!bus) {
+      toast.error("SOS failed", { description: "Bus record not found." })
+      return
+    }
+    if (bus.isSos) {
+      toast.message(`SOS already active: ${bus.busNumber}`, {
+        description: "HQ has already been alerted for this bus.",
+      })
+      return
+    }
+
+    setSosSubmittingId(busId)
+    try {
+      const db = getFleetDatabase()
+      const payload = {
+        sos_status: true,
+        lastUpdated: Date.now(),
+      }
+
+      await update(ref(db, `fleetflow/buses/${busId}`), payload)
+      if (busId === "bus_1") {
+        await update(ref(db, "fleetflow/bus_1"), payload)
+      }
+
+      toast.error(`SOS ACTIVATED: ${bus.busNumber}`, {
+        description: "Emergency alert sent to HQ and fleet dashboard.",
+      })
+    } catch {
+      toast.error("SOS failed", {
+        description: `Could not send emergency alert for ${bus.busNumber}.`,
+      })
+    } finally {
+      setSosSubmittingId((current) => (current === busId ? null : current))
+    }
+  }, [allBuses])
+
   const footerPrimary = selectedBus
     ? selectedBus.busNumber
     : "Fleet overview"
@@ -395,14 +434,26 @@ export default function DashboardPage() {
   const profileSubtitle = activeTripId ? `Active Trip: ${activeTripId}` : (user?.email || (user?.role === "admin" ? "Admin console" : user?.role === "student" ? "Student Access" : "Driver link"))
 
   return (
-    <div className={`h-screen flex flex-col overflow-hidden bg-background text-foreground transition-colors duration-300 ${hasSosFleet ? "shadow-[inset_0_0_100px_rgba(220,38,38,0.3)] animate-pulse" : ""}`}>
+    <div className={`relative h-screen flex flex-col overflow-hidden bg-background text-foreground transition-colors duration-300 ${hasSosFleet ? "shadow-[inset_0_0_120px_rgba(220,38,38,0.22)]" : ""}`}>
       <AnimatePresence>
         {hasSosFleet && (
           <motion.div
             initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
+            animate={{ opacity: [0.08, 0.22, 0.08] }}
             exit={{ opacity: 0 }}
-            className="absolute inset-0 z-0 pointer-events-none bg-rose-500/10 mix-blend-overlay"
+            transition={{ duration: 1.1, repeat: Number.POSITIVE_INFINITY, ease: "easeInOut" }}
+            className="absolute inset-0 z-0 pointer-events-none bg-[radial-gradient(circle_at_center,rgba(244,63,94,0.28),transparent_62%)]"
+          />
+        )}
+      </AnimatePresence>
+      <AnimatePresence>
+        {hasSosFleet && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: [0.45, 1, 0.45] }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.9, repeat: Number.POSITIVE_INFINITY, ease: "easeInOut" }}
+            className="absolute inset-x-0 top-0 z-[70] h-1 pointer-events-none bg-rose-500 shadow-[0_0_28px_rgba(244,63,94,0.75)]"
           />
         )}
       </AnimatePresence>
@@ -483,6 +534,8 @@ export default function DashboardPage() {
       <BusDetailsPanel
         bus={detailsOpen ? selectedBus : null}
         onClose={() => setDetailsOpen(false)}
+        onTriggerSos={(bus) => handleTriggerSos(bus.id)}
+        sosSubmitting={Boolean(selectedBus && sosSubmittingId === selectedBus.id)}
       />
     </div>
   )

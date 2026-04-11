@@ -48,7 +48,7 @@ function ChangeView({ center, focusId }: { center: [number, number], focusId: st
       prevFocus.current = focusId
     }
   }, [center, focusId, map])
-  
+
   return null
 }
 
