@@ -18,7 +18,8 @@ import {
   filterFleetByQuery,
   type FirebaseBusRow,
 } from "@/lib/fleet-merge"
-import { FLEET_BUS_IDS } from "@/lib/fleet-mock"
+import type { FleetBusMetadata } from "@/lib/fleet-mock"
+import * as XLSX from "xlsx"
 
 const basemapLabel: Record<MapBasemap, string> = {
   dark: "Map",
@@ -30,6 +31,7 @@ export default function DashboardPage() {
   const router = useRouter()
   const { user, logout } = useAuth()
   const [busesMap, setBusesMap] = useState<Record<string, FirebaseBusRow>>({})
+  const [excelData, setExcelData] = useState<Record<string, FleetBusMetadata>>({})
   const [legacyBus1, setLegacyBus1] = useState<FirebaseBusRow | null>(null)
   const [lastSeen, setLastSeen] = useState<Record<string, number>>({})
   const [tick, setTick] = useState(0)
@@ -48,6 +50,45 @@ export default function DashboardPage() {
     const id = setInterval(() => setTick((t) => t + 1), 5000)
     return () => clearInterval(id)
   }, [])
+
+  useEffect(() => {
+      const fetchExcel = async () => {
+          try {
+              const res = await fetch('/fleet_data.xlsx');
+              const arrayBuffer = await res.arrayBuffer();
+              const workbook = XLSX.read(arrayBuffer, { type: 'buffer' });
+              const sheetName = workbook.SheetNames[0]; 
+              const combinedSheet = XLSX.utils.sheet_to_json(workbook.Sheets[sheetName] || {});
+
+              const fleetMap: Record<string, FleetBusMetadata> = {};
+              combinedSheet.forEach((row: any) => {
+                  const busNumberRaw = row['Bus No.'] || row.busId;
+                  if (!busNumberRaw) return;
+                  
+                  const busIdStr = String(busNumberRaw).startsWith('BUS-') 
+                                    ? String(busNumberRaw) 
+                                    : `BUS-${busNumberRaw}`;
+
+                  fleetMap[busIdStr] = {
+                      id: busIdStr,
+                      busNumber: busIdStr,
+                      routeName: row['Route'] || row.routeName || 'Unknown Route',
+                      driverName: row['Driver Name'] || row.driverName || 'Operator',
+                      driverPhone: row['Contact No.'] || row.emergencyContact || 'N/A',
+                      totalSeats: row['totalSeats'] || 40,
+                      driverAvatarUrl: row.avatarUrl || `https://api.dicebear.com/7.x/avataaars/svg?seed=${busIdStr}`,
+                      defaultLat: 30.2688,
+                      defaultLng: 77.9933,
+                      schedule: []
+                  };
+              });
+              setExcelData(fleetMap);
+          } catch(e) {
+              // Fail silently, use mock logic if missing
+          }
+      };
+      fetchExcel();
+  }, []);
 
   useEffect(() => {
     const db = getFleetDatabase()
@@ -85,14 +126,22 @@ export default function DashboardPage() {
   }, [busesMap, legacyBus1])
 
   const allBuses = useMemo(
-    () => mergeFleetSnapshot(rawBuses, lastSeen, Date.now()),
-    [rawBuses, lastSeen, tick]
+    () => {
+        if (Object.keys(excelData).length === 0) return [];
+        return mergeFleetSnapshot(rawBuses, lastSeen, Date.now(), excelData);
+    },
+    [rawBuses, lastSeen, tick, excelData]
   )
 
   const filteredBuses = useMemo(
-    () => filterFleetByQuery(allBuses, searchQuery),
-    [allBuses, searchQuery]
+    () => filterFleetByQuery(allBuses, searchQuery, user?.role),
+    [allBuses, searchQuery, user?.role]
   )
+
+  const availableRoutes = useMemo(() => {
+    const routes = allBuses.map((b) => b.routeName).filter(Boolean)
+    return ["All", ...Array.from(new Set(routes))]
+  }, [allBuses])
 
   useEffect(() => {
     if (
@@ -113,6 +162,19 @@ export default function DashboardPage() {
     () => allBuses.some((b) => b.isCritical),
     [allBuses]
   )
+
+  const geofenceFired = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+      if (user?.role !== 'student') return;
+      allBuses.forEach((bus) => {
+          if (bus.isOffline) return;
+          if (bus.distanceKmToHub <= 2.0 && !geofenceFired.current.has(bus.id)) {
+              toast.success(`InstaRoute Alert: ${bus.busNumber} is ${bus.distanceKmToHub.toFixed(1)}km away. Please head to the stop.`, { duration: 10000 });
+              geofenceFired.current.add(bus.id);
+          }
+      });
+  }, [allBuses, user?.role]);
 
   useEffect(() => {
     allBuses.forEach((b) => {
@@ -185,9 +247,9 @@ export default function DashboardPage() {
 
   const handleSecureBadge = useCallback(() => {
     toast.success("Fleet telemetry", {
-      description: `${FLEET_BUS_IDS.length} vehicles in roster — encrypted uplink.`,
+      description: `${allBuses.length} vehicles in roster — encrypted uplink.`,
     })
-  }, [])
+  }, [allBuses.length])
 
   const handleCapacityAlert = useCallback(() => {
     const crit = allBuses.filter((b) => b.isCritical)
@@ -223,7 +285,7 @@ export default function DashboardPage() {
 
   const handleNavbarLogout = useCallback(() => {
     setProfileOpen(false)
-    if (!window.confirm("Sign out of TransitPulse?")) return
+    if (!window.confirm("Sign out of InstaRoute?")) return
     logout()
     toast.success("Signed out")
     router.push("/login")
@@ -237,7 +299,7 @@ export default function DashboardPage() {
   }, [logout, router])
 
   const handleBrand = useCallback(() => {
-    toast.message("TransitPulse", {
+    toast.message("InstaRoute", {
       description: `Multi-bus Firebase path: fleetflow/buses · ${allBuses.length} merged.`,
     })
   }, [allBuses.length])
@@ -302,6 +364,8 @@ export default function DashboardPage() {
         onShuttleQuickPick={handleShuttleQuickPick}
         fleetSearchHits={fleetSearchHits}
         onFleetHitSelect={handleFleetHitSelect}
+        availableRoutes={availableRoutes}
+        userRole={user?.role}
         notifOpen={notifOpen}
         profileOpen={profileOpen}
         onNotifOpenChange={setNotifOpen}

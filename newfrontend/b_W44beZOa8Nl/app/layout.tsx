@@ -9,8 +9,8 @@ const _geist = Geist({ subsets: ["latin"] });
 const _geistMono = Geist_Mono({ subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: 'TransitPulse - Live Bus Tracking',
-  description: 'Real-time transit tracking dashboard with AI-powered occupancy predictions',
+  title: 'InstaRoute - Live Bus Tracking',
+  description: 'Enterprise fleet management dashboard with AI-powered occupancy predictions',
   generator: 'v0.app',
   icons: {
     icon: [

@@ -28,4 +28,5 @@ export function getFleetDatabase(): Database {
   return db
 }
 
-export const GEHU_HUB = { lat: 30.2741, lng: 77.9965, name: "GEHU Campus" }
+// Base coordinates for GEHU hub
+export const GEHU_HUB = { lat: 30.2688, lng: 77.9933, name: "GEHU Campus" }

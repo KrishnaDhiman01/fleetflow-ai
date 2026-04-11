@@ -83,7 +83,7 @@ export function Sidebar({
         </div>
         <div>
           <h1 className="text-xl font-black tracking-tight leading-none text-white group-hover:text-emerald-400 transition-colors">
-            TransitPulse
+            InstaRoute
           </h1>
           <p className="text-[9px] text-zinc-500 font-bold uppercase tracking-[0.2em] mt-1">
             {buses.length} / {totalFleet} visible · Fleet OS

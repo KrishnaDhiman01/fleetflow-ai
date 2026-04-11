@@ -15,9 +15,9 @@ export default function LoginPage() {
     if (user) router.replace("/dashboard")
   }, [user, router])
 
-  const go = (role: "admin" | "driver") => {
+  const go = (role: "admin" | "driver" | "student") => {
     login(role)
-    toast.success(role === "admin" ? "Welcome, Admin" : "Welcome, Driver", {
+    toast.success(role === "admin" ? "Welcome, Admin" : role === "student" ? "Welcome, Student" : "Welcome, Driver", {
       description: "Fleet command unlocked — redirecting to dashboard.",
     })
     router.push("/dashboard")
@@ -39,7 +39,7 @@ export default function LoginPage() {
             <Bus className="h-8 w-8 text-emerald-400" />
           </div>
         </div>
-        <h1 className="text-center text-3xl font-black text-white tracking-tight">TransitPulse</h1>
+        <h1 className="text-center text-3xl font-black text-white tracking-tight">InstaRoute</h1>
         <p className="text-center text-[10px] font-black text-zinc-500 uppercase tracking-[0.25em] mt-2 mb-10">
           Enterprise Fleet OS
         </p>
@@ -59,10 +59,20 @@ export default function LoginPage() {
             type="button"
             whileHover={{ scale: 1.02 }}
             whileTap={{ scale: 0.98 }}
-            onClick={() => go("driver")}
-            className="w-full flex items-center justify-center gap-3 py-4 rounded-2xl border border-white/15 bg-white/5 text-white font-black text-sm uppercase tracking-widest hover:bg-white/10 hover:border-emerald-500/30 transition-colors"
+            onClick={() => go("student")}
+            className="w-full flex items-center justify-center gap-3 py-4 rounded-2xl border border-purple-500/30 bg-purple-500/10 text-purple-400 font-black text-sm uppercase tracking-widest hover:bg-purple-500/20 transition-colors"
           >
-            <UserCircle2 size={18} className="text-emerald-400" />
+            <UserCircle2 size={18} />
+            Student Access Portal
+          </motion.button>
+          <motion.button
+            type="button"
+            whileHover={{ scale: 1.02 }}
+            whileTap={{ scale: 0.98 }}
+            onClick={() => go("driver")}
+            className="w-full flex items-center justify-center gap-3 py-4 rounded-2xl border border-white/15 bg-white/5 text-white font-black text-sm uppercase tracking-widest hover:bg-white/10 hover:border-blue-500/30 transition-colors"
+          >
+            <Bus size={18} className="text-blue-400" />
             Login as Driver
           </motion.button>
         </div>

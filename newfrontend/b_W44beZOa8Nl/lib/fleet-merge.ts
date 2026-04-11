@@ -1,7 +1,7 @@
 import type { FleetBusMerged } from "@/components/dashboard/types"
-import { FLEET_BUS_IDS, FLEET_METADATA } from "@/lib/fleet-mock"
 import { GEHU_HUB } from "@/lib/firebase-client"
 import { etaMinutes, haversineKm } from "@/lib/geo"
+import type { FleetBusMetadata } from "@/lib/fleet-mock"
 
 const OFFLINE_MS = 30_000
 const AVG_SPEED_KMH = 25
@@ -16,22 +16,24 @@ export type FirebaseBusRow = {
 export function mergeFleetSnapshot(
   fb: Record<string, FirebaseBusRow | null | undefined>,
   lastSeen: Record<string, number>,
-  now: number
+  now: number,
+  excelData: Record<string, FleetBusMetadata>
 ): FleetBusMerged[] {
-  return FLEET_BUS_IDS.map((id) => {
-    const meta = FLEET_METADATA[id]!
+  const busIds = Object.keys(excelData);
+  return busIds.map((id) => {
+    const meta = excelData[id]!
     const row = fb[id]
     const lat = row?.lat ?? meta.defaultLat
     const lng = row?.lng ?? meta.defaultLng
     const occupied = Math.max(0, Number(row?.occupied) || 0)
-    const totalSeats = Math.max(1, Number(row?.total_seats) || meta.totalSeats)
+    const totalSeats = Math.max(1, Number(row?.total_seats) || meta.totalSeats || 40)
     const seatPercent = (occupied / totalSeats) * 100
     const lastMs = lastSeen[id] ?? 0
-    const isOffline = lastMs === 0 || now - lastMs > OFFLINE_MS
-    const isCritical = seatPercent > 95
+    const isOffline = (row as any)?.manualOffline === true || lastMs === 0 || now - lastMs > OFFLINE_MS
+    const isCritical = seatPercent >= 100
     const distanceKmToHub = haversineKm({ lat, lng }, GEHU_HUB)
     const etaToHubMin = etaMinutes(distanceKmToHub, AVG_SPEED_KMH)
-    const nextStopsEta = meta.schedule.map((slot, i) => ({
+    const nextStopsEta = (meta.schedule || []).map((slot, i) => ({
       slot,
       etaMinFromNow: Math.max(0, etaToHubMin + i * 3),
     }))
@@ -53,13 +55,17 @@ export function mergeFleetSnapshot(
   })
 }
 
-export function filterFleetByQuery(buses: FleetBusMerged[], q: string): FleetBusMerged[] {
-  const s = q.trim().toLowerCase()
-  if (!s) return buses
+export function filterFleetByQuery(buses: FleetBusMerged[], q: string, role?: string): FleetBusMerged[] {
+  const s = q.trim()
+  if (!s || s === "All") return buses
+  if (role === "student") {
+      return buses.filter(b => b.routeName === s)
+  }
+  const l = s.toLowerCase()
   return buses.filter(
     (b) =>
-      b.routeName.toLowerCase().includes(s) ||
-      b.driverName.toLowerCase().includes(s) ||
-      b.busNumber.toLowerCase().includes(s)
+      b.routeName.toLowerCase().includes(l) ||
+      b.driverName.toLowerCase().includes(l) ||
+      b.busNumber.toLowerCase().includes(l)
   )
 }

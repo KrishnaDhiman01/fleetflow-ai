@@ -26,6 +26,8 @@ export type TopNavbarProps = {
   onShuttleQuickPick: () => void
   fleetSearchHits: FleetSearchHit[]
   onFleetHitSelect: (id: string) => void
+  availableRoutes?: string[]
+  userRole?: string
   notifOpen: boolean
   profileOpen: boolean
   onNotifOpenChange: (open: boolean) => void
@@ -53,6 +55,8 @@ export function TopNavbar({
   onShuttleQuickPick,
   fleetSearchHits,
   onFleetHitSelect,
+  availableRoutes = ["All"],
+  userRole,
   notifOpen,
   profileOpen,
   onNotifOpenChange,
@@ -107,22 +111,36 @@ export function TopNavbar({
         </motion.button>
 
         <div ref={searchRef} className="relative w-full max-w-[400px] min-w-0">
-          <Search
-            size={16}
-            className={`absolute left-4 top-1/2 -translate-y-1/2 transition-colors ${searchQuery ? "text-emerald-500" : "text-zinc-600"}`}
-          />
-          <input
-            value={searchQuery}
-            onChange={(e) => onSearchQueryChange(e.target.value)}
-            onFocus={() => onSearchPanelOpenChange(true)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") onSearchSubmit(searchQuery)
-            }}
-            placeholder="Search route, driver, or bus #…"
-            className="w-full bg-white/5 border border-white/5 rounded-2xl py-3.5 pl-12 pr-4 text-xs font-bold outline-none focus:border-emerald-500/50 transition-all placeholder:text-zinc-700 text-white"
-          />
+          {userRole === 'student' ? (
+              <select 
+                  value={searchQuery || "All"} 
+                  onChange={(e) => {
+                      onSearchQueryChange(e.target.value);
+                  }}
+                  className="w-full bg-white/5 border border-white/5 rounded-2xl py-3.5 px-4 text-xs font-bold outline-none focus:border-purple-500/50 hover:bg-white/10 transition-all text-white appearance-none cursor-pointer"
+              >
+                  {availableRoutes.map(rt => <option key={rt} value={rt} className="bg-[#141517] text-white">{rt === "All" ? "Select Desired Route..." : rt}</option>)}
+              </select>
+          ) : (
+              <>
+                  <Search
+                    size={16}
+                    className={`absolute left-4 top-1/2 -translate-y-1/2 transition-colors ${searchQuery ? "text-emerald-500" : "text-zinc-600"}`}
+                  />
+                  <input
+                    value={searchQuery}
+                    onChange={(e) => onSearchQueryChange(e.target.value)}
+                    onFocus={() => onSearchPanelOpenChange(true)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") onSearchSubmit(searchQuery)
+                    }}
+                    placeholder="Search route, driver, or bus #…"
+                    className="w-full bg-white/5 border border-white/5 rounded-2xl py-3.5 pl-12 pr-4 text-xs font-bold outline-none focus:border-emerald-500/50 transition-all placeholder:text-zinc-700 text-white"
+                  />
+              </>
+          )}
           <AnimatePresence>
-            {searchDropdownVisible && (
+            {searchDropdownVisible && userRole !== 'student' && (
               <motion.div
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}

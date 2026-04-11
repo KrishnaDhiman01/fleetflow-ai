@@ -10,7 +10,7 @@ import {
   type ReactNode,
 } from "react"
 
-export type AuthRole = "admin" | "driver"
+export type AuthRole = "admin" | "driver" | "student"
 
 export type AuthUser = {
   role: AuthRole
@@ -51,6 +51,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const next: AuthUser =
       role === "admin"
         ? { role: "admin", name: "Fleet Admin" }
+        : role === "student"
+        ? { role: "student", name: "Student Access" }
         : { role: "driver", name: "Driver" }
     localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
     setUser(next)
