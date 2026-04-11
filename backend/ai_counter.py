@@ -1,5 +1,6 @@
 import time
 import threading
+import argparse
 from collections import deque
 
 import cv2
@@ -10,7 +11,8 @@ from ultralytics import YOLO
 # CONFIGURATION  —  Sirf yahan se tune karo, baaki mat chhuo
 # =============================================================================
 
-FIREBASE_URL = "https://instaroute-d3845-default-rtdb.firebaseio.com/fleetflow/buses/BUS-2847.json"
+FIREBASE_DB_ROOT = "https://instaroute-d3845-default-rtdb.firebaseio.com/fleetflow/buses"
+DEFAULT_BUS_ID = "BUS-9"
 
 # Vertical gate line ka X position (pixels from left edge).
 # Camera 640px wide hai toh 320 = middle. Apne door ke hisaab se adjust karo.
@@ -47,10 +49,14 @@ CONFIDENCE = 0.4
 # FIREBASE (background thread — video loop kabhi freeze nahi hoga)
 # =============================================================================
 
-def push_to_firebase(payload: dict) -> None:
+def build_firebase_url(bus_id: str) -> str:
+    return f"{FIREBASE_DB_ROOT}/{bus_id}.json"
+
+
+def push_to_firebase(firebase_url: str, payload: dict) -> None:
     try:
         r = requests.patch(
-            FIREBASE_URL,
+            firebase_url,
             json=payload,
             headers={"Content-Type": "application/json"},
             timeout=10,
@@ -66,8 +72,8 @@ def push_to_firebase(payload: dict) -> None:
         print(f"[FIREBASE ✗] {e}")
 
 
-def async_push(payload: dict) -> None:
-    threading.Thread(target=push_to_firebase, args=(payload,), daemon=True).start()
+def async_push(firebase_url: str, payload: dict) -> None:
+    threading.Thread(target=push_to_firebase, args=(firebase_url, payload), daemon=True).start()
 
 
 # =============================================================================
@@ -166,7 +172,27 @@ class CrossingDetector:
 # MAIN
 # =============================================================================
 
+def normalize_bus_id(raw: str) -> str:
+    value = raw.strip().upper()
+    return value if value.startswith("BUS-") else f"BUS-{value}"
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="InstaRoute AI passenger counter")
+    parser.add_argument(
+        "--bus",
+        default=DEFAULT_BUS_ID,
+        help="Bus ID to update in Firebase, e.g. BUS-9 or 9",
+    )
+    return parser.parse_args()
+
+
 def main() -> None:
+    args = parse_args()
+    bus_id = normalize_bus_id(args.bus)
+    firebase_url = build_firebase_url(bus_id)
+
+    print(f"🚌 Firebase bus target: {bus_id}")
     print(f"🚀 Loading {MODEL_NAME}... (first run downloads ~22MB)")
     model = YOLO(MODEL_NAME)
 
@@ -265,10 +291,11 @@ def main() -> None:
         # --- Firebase Push ---
         if now - last_fb_update >= UPDATE_INTERVAL:
             last_fb_update = now   # reset before thread so error can't tight-loop
-            async_push({
+            async_push(firebase_url, {
                 "occupied":    current_occupancy,
                 "total_in":    passengers_in,
                 "total_out":   passengers_out,
+                "manualOffline": False,
                 "lastUpdated": int(now * 1000),
             })
 

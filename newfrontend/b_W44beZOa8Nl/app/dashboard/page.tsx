@@ -6,7 +6,7 @@ import { ref, onValue } from "firebase/database"
 import { toast } from "sonner"
 import { motion, AnimatePresence } from "framer-motion"
 import { AlertTriangle } from "lucide-react"
-import { TopNavbar } from "@/components/dashboard/top-navbar"
+import { TopNavbar, type FleetAlertItem } from "@/components/dashboard/top-navbar"
 import { Sidebar, type SidebarInsight } from "@/components/dashboard/sidebar"
 import { MapArea } from "@/components/dashboard/map-area"
 import { BusDetailsPanel } from "@/components/dashboard/bus-details-panel"
@@ -18,7 +18,7 @@ import {
   filterFleetByQuery,
   type FirebaseBusRow,
 } from "@/lib/fleet-merge"
-import type { FleetBusMetadata } from "@/lib/fleet-mock"
+import { FLEET_METADATA, type FleetBusMetadata } from "@/lib/fleet-mock"
 import * as XLSX from "xlsx"
 
 const basemapLabel: Record<MapBasemap, string> = {
@@ -94,9 +94,9 @@ export default function DashboardPage() {
                       schedule: []
                   };
               });
-              setExcelData(fleetMap);
+              setExcelData(Object.keys(fleetMap).length > 0 ? fleetMap : FLEET_METADATA);
           } catch(e) {
-              // Fail silently, use mock logic if missing
+              setExcelData(FLEET_METADATA);
           }
       };
       fetchExcel();
@@ -418,6 +418,57 @@ export default function DashboardPage() {
     setSearchPanelOpen(false)
   }, [])
 
+  const alertItems = useMemo<FleetAlertItem[]>(() => {
+    const alerts: FleetAlertItem[] = []
+
+    const capacityBus = allBuses
+      .filter((b) => !b.isOffline && b.seatPercent >= 80)
+      .sort((a, b) => b.seatPercent - a.seatPercent)[0]
+    if (capacityBus) {
+      alerts.push({
+        id: `capacity-${capacityBus.id}`,
+        title: `${capacityBus.busNumber} nearing full load`,
+        body: `${Math.round(capacityBus.seatPercent)}% occupied on ${capacityBus.routeName}.`,
+        tone: capacityBus.seatPercent >= 95 ? "rose" : "amber",
+        onClick: () => {
+          selectBusAndPanel(capacityBus.id)
+          setNotifOpen(false)
+        },
+      })
+    }
+
+    const offlineBus = allBuses
+      .filter((b) => b.isOffline)
+      .sort((a, b) => a.lastSeenClientMs - b.lastSeenClientMs)[0]
+    if (offlineBus) {
+      alerts.push({
+        id: `offline-${offlineBus.id}`,
+        title: `${offlineBus.busNumber} telemetry lost`,
+        body: "Last live update missed. Check route health and driver device.",
+        tone: "rose",
+        onClick: () => {
+          selectBusAndPanel(offlineBus.id)
+          setNotifOpen(false)
+        },
+      })
+    }
+
+    if (alerts.length === 0 && allBuses.length > 0) {
+      alerts.push({
+        id: "fleet-stable",
+        title: "Fleet healthy",
+        body: `${allBuses.filter((b) => !b.isOffline).length}/${allBuses.length} buses are live and reporting.`,
+        tone: "emerald",
+        onClick: () => {
+          setNotifOpen(false)
+          handleGpsAlert()
+        },
+      })
+    }
+
+    return alerts.slice(0, 3)
+  }, [allBuses, handleGpsAlert, selectBusAndPanel])
+
   const footerPrimary = selectedBus
     ? selectedBus.busNumber
     : user?.role === "student" && bestRecommendedBus
@@ -469,6 +520,7 @@ export default function DashboardPage() {
         onProfileOpenChange={setProfileOpen}
         onCloseOverlays={closeOverlays}
         unreadAlerts={unreadAlerts}
+        alertItems={alertItems}
         onSecureBadge={handleSecureBadge}
         onCapacityAlert={handleCapacityAlert}
         onGpsAlert={handleGpsAlert}

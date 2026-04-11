@@ -14,6 +14,13 @@ import {
 import { motion, AnimatePresence } from "framer-motion"
 
 export type FleetSearchHit = { id: string; title: string; subtitle: string }
+export type FleetAlertItem = {
+  id: string
+  title: string
+  body: string
+  tone: "rose" | "emerald" | "amber"
+  onClick: () => void
+}
 
 export type TopNavbarProps = {
   sidebarCollapsed: boolean
@@ -34,6 +41,7 @@ export type TopNavbarProps = {
   onProfileOpenChange: (open: boolean) => void
   onCloseOverlays: () => void
   unreadAlerts: number
+  alertItems: FleetAlertItem[]
   onSecureBadge: () => void
   onCapacityAlert: () => void
   onGpsAlert: () => void
@@ -63,6 +71,7 @@ export function TopNavbar({
   onProfileOpenChange,
   onCloseOverlays,
   unreadAlerts,
+  alertItems,
   onSecureBadge,
   onCapacityAlert,
   onGpsAlert,
@@ -241,28 +250,36 @@ export function TopNavbar({
                     {unreadAlerts} New
                   </span>
                 </div>
-                <motion.button
-                  type="button"
-                  whileHover={{ backgroundColor: "rgba(255,255,255,0.04)" }}
-                  onClick={onCapacityAlert}
-                  className="w-full text-left p-4 cursor-pointer transition-colors border-l-2 border-rose-500"
-                >
-                  <p className="text-xs font-bold text-white">BUS-2847 Approaching Capacity</p>
-                  <p className="text-[10px] text-zinc-500 mt-1">
-                    AI detected 80%+ occupancy on Route 15.
-                  </p>
-                </motion.button>
-                <motion.button
-                  type="button"
-                  whileHover={{ backgroundColor: "rgba(255,255,255,0.04)" }}
-                  onClick={onGpsAlert}
-                  className="w-full text-left p-4 cursor-pointer transition-colors border-l-2 border-emerald-500"
-                >
-                  <p className="text-xs font-bold text-white">GPS Sync Restored</p>
-                  <p className="text-[10px] text-zinc-500 mt-1">
-                    Fleet telemetry is now 100% active.
-                  </p>
-                </motion.button>
+                {alertItems.length === 0 ? (
+                  <div className="p-4">
+                    <p className="text-xs font-bold text-white">No live alerts</p>
+                    <p className="text-[10px] text-zinc-500 mt-1">
+                      Fleet telemetry is stable right now.
+                    </p>
+                  </div>
+                ) : (
+                  alertItems.map((alert) => {
+                    const borderTone =
+                      alert.tone === "rose"
+                        ? "border-rose-500"
+                        : alert.tone === "amber"
+                          ? "border-amber-400"
+                          : "border-emerald-500"
+
+                    return (
+                      <motion.button
+                        key={alert.id}
+                        type="button"
+                        whileHover={{ backgroundColor: "rgba(255,255,255,0.04)" }}
+                        onClick={alert.onClick}
+                        className={`w-full text-left p-4 cursor-pointer transition-colors border-l-2 ${borderTone}`}
+                      >
+                        <p className="text-xs font-bold text-white">{alert.title}</p>
+                        <p className="text-[10px] text-zinc-500 mt-1">{alert.body}</p>
+                      </motion.button>
+                    )
+                  })
+                )}
               </motion.div>
             )}
           </AnimatePresence>
