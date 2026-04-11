@@ -104,11 +104,11 @@ export default function DashboardPage() {
     return onValue(ref(db, "fleetflow/buses"), (snap) => {
       const v = (snap.val() ?? {}) as Record<string, FirebaseBusRow>
       setBusesMap(v)
-      const now = Date.now()
       setLastSeen((prev) => {
         const next = { ...prev }
-        Object.keys(v).forEach((id) => {
-          next[id] = now
+        Object.entries(v).forEach(([id, row]) => {
+          const stamp = typeof row?.lastUpdated === "number" ? row.lastUpdated : prev[id] ?? 0
+          next[id] = stamp
         })
         return next
       })
@@ -121,7 +121,10 @@ export default function DashboardPage() {
       const v = snap.val() as FirebaseBusRow | null
       setLegacyBus1(v)
       if (v) {
-        setLastSeen((prev) => ({ ...prev, bus_1: Date.now() }))
+        setLastSeen((prev) => ({
+          ...prev,
+          bus_1: typeof v.lastUpdated === "number" ? v.lastUpdated : prev.bus_1 ?? 0,
+        }))
       }
     })
   }, [])

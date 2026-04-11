@@ -12,6 +12,8 @@ export type FirebaseBusRow = {
   occupied?: number
   total_seats?: number
   sos_status?: boolean
+  manualOffline?: boolean
+  lastUpdated?: number
 }
 
 export function mergeFleetSnapshot(
