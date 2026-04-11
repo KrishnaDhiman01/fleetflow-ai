@@ -1,37 +1,28 @@
-import type { Metadata } from 'next';
-import Script from 'next/script'; // CRITICAL: Import this
-import './globals.css';
-import { Toaster } from 'sonner';
+"use client"
 
-export const metadata: Metadata = {
-  title: 'InstaRoute - Fleet OS',
-  description: 'AI-driven realtime fleet management',
-};
+import { useEffect } from "react"
+import { useRouter } from "next/navigation"
+import { useAuth } from "@/contexts/auth-context"
 
-export default function RootLayout({
+export default function DashboardLayout({
   children,
 }: {
-  children: React.ReactNode;
+  children: React.ReactNode
 }) {
-  return (
-    <html lang="en">
-      <body className="bg-zinc-950 text-zinc-50 antialiased overflow-hidden">
-        {children}
-        <Toaster position="bottom-right" theme="dark" />
+  const { user } = useAuth()
+  const router = useRouter()
 
-        {/* --- BOTPRESS CHATBOT INJECTION --- */}
-        {/* Script 1: The Injector */}
-        <Script
-          src="https://cdn.botpress.cloud/webchat/v3.6/inject.js"
-          strategy="lazyOnload" // Ensure this loads after the page is ready
-        />
-        
-        {/* Script 2: Your Specific Bot Config */}
-        <Script
-          src="https://files.bpcontent.cloud/2026/04/11/10/20260411104154-XTUP1MDC.js"
-          strategy="lazyOnload" // Wait for the injector to be ready
-        />
-      </body>
-    </html>
-  );
+  useEffect(() => {
+    if (!user) router.replace("/login")
+  }, [user, router])
+
+  if (!user) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#08090a] text-zinc-500 text-xs font-bold uppercase tracking-widest">
+        Redirecting…
+      </div>
+    )
+  }
+
+  return <>{children}</>
 }
