@@ -7,7 +7,7 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/framer-motion/10.16.4/framer-motion.js"></script>
 </head>
-<body class="bg-[#08090a] text-white min-h-screen flex flex-col items-center justify-center p-6 pb-20">
+<body class="bg-[#08090a] text-white min-h-screen flex flex-col items-center justify-center p-6">
 
   <div class="bg-[#141517] p-8 rounded-[40px] border border-white/5 w-full max-w-sm text-center shadow-2xl relative overflow-hidden z-10 transition-all duration-500" id="mainContainer">
     <div class="h-16 w-16 bg-emerald-500/10 rounded-2xl flex items-center justify-center mx-auto mb-6 border border-emerald-500/20" id="iconBox">
@@ -27,18 +27,6 @@
       End Shift (Stop Link)
     </button>
 
-    <button id="resetSosBtn" type="button" class="w-full py-3 bg-white/5 hover:bg-white/10 text-zinc-300 font-black rounded-2xl transition-all uppercase tracking-widest text-xs hidden mt-4 border border-white/10 outline-none">
-      Reset SOS
-    </button>
-  </div>
-
-  <!-- FIXED MASSIVE SOS BUTTON AT BOTTOM -->
-  <div class="fixed bottom-0 left-0 right-0 p-6 z-50">
-    <button id="sosBtn" class="w-full max-w-sm mx-auto flex items-center justify-center gap-3 py-6 bg-red-600 hover:bg-red-500 text-white font-black rounded-[32px] transition-all shadow-[0_0_50px_rgba(220,38,38,0.4)] uppercase tracking-[0.2em] text-lg active:scale-95 outline-none focus:ring-4 focus:ring-red-500/50 relative overflow-hidden group">
-      <div class="absolute inset-0 bg-[url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNDAiIGhlaWdodD0iNDAiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PHBhdGggZD0iTTAgMGg0MHY0MEgweiIgZmlsbD0ibm9uZSIvPjxwYXRoIGQ9Ik0wIDQwbDQwLTQwTTAgMGw0MCA0MCIgc3Ryb2tlPSJyZ2JhKDI1NSwyNTUsMjU1LDAuMSkiIHN0cm9rZS13aWR0aD0iMSIvPjwvc3ZnPg==')] opacity-20 pointer-events-none mix-blend-overlay"></div>
-      <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="animate-pulse"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
-      SOS / BREAKDOWN
-    </button>
   </div>
 
   <script>
@@ -50,18 +38,12 @@
 
     let watchId = null;
     let lastPatchTime = 0;
-    let sosActive = false;
     let isManualOffline = true;
     let hasLiveFix = false;
 
     document.getElementById("busTitle").textContent = BUS_ID;
     const startBtn = document.getElementById("startBtn");
     const stopBtn = document.getElementById("stopBtn");
-    const resetSosBtn = document.getElementById("resetSosBtn");
-    const mainContainer = document.getElementById("mainContainer");
-    const iconBox = document.getElementById("iconBox");
-    const iconSvg = document.getElementById("iconSvg");
-    const sosBtn = document.getElementById("sosBtn");
 
     function setStatus(text, variant) {
       const el = document.getElementById("status");
@@ -69,7 +51,7 @@
       const base = "text-xs font-bold mb-6 min-h-[1rem] ";
       if (variant === "ok") el.className = base + "text-emerald-500 animate-pulse";
       else if (variant === "warn") el.className = base + "text-amber-400";
-      else if (variant === "err" || variant === "sos") el.className = base + "text-rose-500 animate-pulse";
+      else if (variant === "err") el.className = base + "text-rose-500 animate-pulse";
       else if (variant === "muted") el.className = base + "text-zinc-500";
       else el.className = base + "text-zinc-400";
     }
@@ -92,42 +74,15 @@
       stopBtn.classList.toggle("hidden", isManualOffline);
     }
 
-    function renderSosState() {
-      resetSosBtn.classList.toggle("hidden", !sosActive);
-      if (sosActive) {
-        mainContainer.classList.remove("border-white/5", "bg-[#141517]");
-        mainContainer.classList.add("border-rose-500/50", "shadow-[0_0_40px_rgba(244,63,94,0.3)]");
-        iconBox.classList.remove("bg-emerald-500/10", "border-emerald-500/20");
-        iconBox.classList.add("bg-rose-500/20", "border-rose-500/50", "animate-pulse");
-        iconSvg.setAttribute("stroke", "#f43f5e");
-        sosBtn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="animate-spin"><path d="M21.5 2v6h-6M2.13 15.57a9 9 0 1 0 3.34-10" /></svg> HQ ALERTED`;
-        sosBtn.classList.remove("bg-red-600", "hover:bg-red-500");
-        sosBtn.classList.add("bg-rose-800");
-      } else {
-        mainContainer.classList.remove("border-rose-500/50", "shadow-[0_0_40px_rgba(244,63,94,0.3)]");
-        mainContainer.classList.add("border-white/5", "bg-[#141517]");
-        iconBox.classList.remove("bg-rose-500/20", "border-rose-500/50", "animate-pulse");
-        iconBox.classList.add("bg-emerald-500/10", "border-emerald-500/20");
-        iconSvg.setAttribute("stroke", "#10b981");
-        sosBtn.innerHTML = `<div class="absolute inset-0 bg-[url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNDAiIGhlaWdodD0iNDAiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PHBhdGggZD0iTTAgMGg0MHY0MEgweiIgZmlsbD0ibm9uZSIvPjxwYXRoIGQ9Ik0wIDQwbDQwLTQwTTAgMGw0MCA0MCIgc3Ryb2tlPSJyZ2JhKDI1NSwyNTUsMjU1LDAuMSkiIHN0cm9rZS13aWR0aD0iMSIvPjwvc3ZnPg==')] opacity-20 pointer-events-none mix-blend-overlay"></div><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="animate-pulse"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>SOS / BREAKDOWN`;
-        sosBtn.classList.remove("bg-rose-800");
-        sosBtn.classList.add("bg-red-600", "hover:bg-red-500");
-      }
-    }
-
     async function loadRemoteState() {
       try {
         const response = await fetch(FIREBASE_URL);
         if (!response.ok) return;
         const remote = await response.json();
-        sosActive = remote?.sos_status === true;
         isManualOffline = remote?.manualOffline !== false;
         hasLiveFix = typeof remote?.lat === "number" && typeof remote?.lng === "number";
         renderTrackingState();
-        renderSosState();
-        if (sosActive) {
-          setStatus("SOS already active for this bus.", "sos");
-        } else if (hasLiveFix && !isManualOffline) {
+        if (hasLiveFix && !isManualOffline) {
           setStatus(`Live link ready for ${BUS_ID}`, "ok");
         }
       } catch {}
@@ -152,7 +107,7 @@
           const now = Date.now();
           hasLiveFix = true;
 
-          if (!sosActive) setStatus(`GPS Locked: ${lat.toFixed(5)}, ${lng.toFixed(5)}`, "warn");
+          setStatus(`GPS Locked: ${lat.toFixed(5)}, ${lng.toFixed(5)}`, "warn");
 
           if (now - lastPatchTime < PATCH_INTERVAL_MS) return;
           lastPatchTime = now;
@@ -161,7 +116,7 @@
           patchFirebaseData({ lat, lng, lastUpdated: now })
             .then((response) => {
               if (response.ok) {
-                if(!sosActive) setStatus(`Live (Encrypted): ${lat.toFixed(4)}, ${lng.toFixed(4)}`, "ok");
+                setStatus(`Live (Encrypted): ${lat.toFixed(4)}, ${lng.toFixed(4)}`, "ok");
                 renderTrackingState();
               } else {
                 setStatus("HQ Link failed: " + response.status, "err");
@@ -171,7 +126,7 @@
         },
         (error) => {
           if (hasLiveFix) {
-            if (!sosActive) setStatus("GPS weak, using last live fix...", "warn");
+            setStatus("GPS weak, using last live fix...", "warn");
             return;
           }
           const msg =
@@ -200,49 +155,11 @@
       setStatus("Shift ended. Status: OFFLINE.", "muted");
     }
 
-    // --- SOS COMMAND ---
-    async function triggerSOS() {
-      if (sosActive) return;
-      sosActive = true;
-      renderSosState();
-      setStatus("CRITICAL SOS BROADCASTING...", "sos");
-
-      try {
-        await patchFirebaseData({ sos_status: true, lastUpdated: Date.now() });
-      } catch(e) {
-        console.error("SOS Ping failed", e);
-        setStatus("SOS failed to reach HQ", "err");
-      }
-    }
-
-    async function resetSos() {
-      sosActive = false;
-      renderSosState();
-      try {
-        await patchFirebaseData({ sos_status: false, lastUpdated: Date.now() });
-        if (isManualOffline) {
-          setStatus("SOS cleared. Bus is offline.", "muted");
-        } else if (hasLiveFix) {
-          setStatus(`Live (Encrypted): ${BUS_ID}`, "ok");
-        } else {
-          setStatus("SOS cleared.", "warn");
-        }
-      } catch (e) {
-        sosActive = true;
-        renderSosState();
-        console.error("SOS reset failed", e);
-        setStatus("SOS reset failed", "err");
-      }
-    }
-
     renderTrackingState();
-    renderSosState();
     loadRemoteState();
 
     startBtn.addEventListener("click", startTracking);
     stopBtn.addEventListener("click", stopTracking);
-    sosBtn.addEventListener("click", triggerSOS);
-    resetSosBtn.addEventListener("click", resetSos);
   </script>
 </body>
 </html>

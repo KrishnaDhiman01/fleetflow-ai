@@ -2,12 +2,12 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
-import { ref, onValue, update } from "firebase/database"
+import { ref, onValue } from "firebase/database"
 import { toast } from "sonner"
 import { motion, AnimatePresence } from "framer-motion"
 import { AlertTriangle } from "lucide-react"
 import { TopNavbar } from "@/components/dashboard/top-navbar"
-import { Sidebar } from "@/components/dashboard/sidebar"
+import { Sidebar, type SidebarInsight } from "@/components/dashboard/sidebar"
 import { MapArea } from "@/components/dashboard/map-area"
 import { BusDetailsPanel } from "@/components/dashboard/bus-details-panel"
 import type { MapBasemap } from "@/components/dashboard/types"
@@ -25,6 +25,10 @@ const basemapLabel: Record<MapBasemap, string> = {
   dark: "Map",
   satellite: "Satellite",
   traffic: "Traffic / Roads",
+}
+
+function busScore(bus: ReturnType<typeof mergeFleetSnapshot>[number]) {
+  return bus.etaToHubMin + bus.seatPercent * 0.12 + bus.distanceKmToHub * 0.5
 }
 
 export default function DashboardPage() {
@@ -45,7 +49,6 @@ export default function DashboardPage() {
   const [unreadAlerts, setUnreadAlerts] = useState(1)
   const [selectedBusId, setSelectedBusId] = useState<string | null>(null)
   const [detailsOpen, setDetailsOpen] = useState(false)
-  const [sosSubmittingId, setSosSubmittingId] = useState<string | null>(null)
   const criticalToastRef = useRef<Set<string>>(new Set())
 
   useEffect(() => {
@@ -180,42 +183,6 @@ export default function DashboardPage() {
     [allBuses]
   )
 
-  const hasSosFleet = useMemo(
-    () => allBuses.some((b) => b.isSos),
-    [allBuses]
-  )
-
-  const sosToastRef = useRef<Set<string>>(new Set())
-
-  // Audio SOS Engine
-  useEffect(() => {
-    if (!hasSosFleet) return;
-    let ctx: AudioContext;
-    try {
-      ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
-      const playBeep = () => {
-        if(ctx.state === 'suspended') ctx.resume();
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.type = "sawtooth";
-        osc.frequency.setValueAtTime(800, ctx.currentTime);
-        osc.frequency.exponentialRampToValueAtTime(400, ctx.currentTime + 0.5);
-        gain.gain.setValueAtTime(0.1, ctx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.5);
-        osc.start(ctx.currentTime);
-        osc.stop(ctx.currentTime + 0.5);
-      };
-      playBeep();
-      const id = setInterval(playBeep, 800);
-      return () => {
-        clearInterval(id);
-        ctx.close();
-      };
-    } catch(e) {}
-  }, [hasSosFleet]);
-
   const geofenceFired = useRef<Set<string>>(new Set());
 
   useEffect(() => {
@@ -239,16 +206,6 @@ export default function DashboardPage() {
         })
       }
       if (!b.isCritical) criticalToastRef.current.delete(b.id)
-
-      // SOS Breakdown Warning
-      if (b.isSos && !sosToastRef.current.has(b.id)) {
-        sosToastRef.current.add(b.id)
-        toast.error(`🚨 SOS BREAKDOWN: ${b.busNumber}`, {
-          description: `Emergency reported by driver at ${b.routeName}. Dispatching immediate assistance.`,
-          duration: Number.POSITIVE_INFINITY, // Stays on screen
-        })
-      }
-      if (!b.isSos) sosToastRef.current.delete(b.id)
     })
   }, [allBuses])
 
@@ -272,6 +229,79 @@ export default function DashboardPage() {
 
   const showEmptyFilter =
     filteredBuses.length === 0 && searchQuery.trim().length > 0
+
+  const bestRecommendedBus = useMemo(() => {
+    const source =
+      user?.role === "student" && searchQuery && searchQuery !== "All"
+        ? filteredBuses
+        : allBuses
+    return source
+      .filter((bus) => !bus.isOffline)
+      .sort((a, b) => busScore(a) - busScore(b))[0] ?? null
+  }, [allBuses, filteredBuses, searchQuery, user?.role])
+
+  const overcrowdedBus = useMemo(
+    () =>
+      allBuses
+        .filter((bus) => !bus.isOffline)
+        .sort((a, b) => b.seatPercent - a.seatPercent)[0] ?? null,
+    [allBuses]
+  )
+
+  const staleBus = useMemo(
+    () =>
+      allBuses
+        .filter((bus) => bus.isOffline)
+        .sort((a, b) => a.lastSeenClientMs - b.lastSeenClientMs)[0] ?? null,
+    [allBuses]
+  )
+
+  const sidebarInsights = useMemo<SidebarInsight[]>(() => {
+    const insights: SidebarInsight[] = []
+
+    if (user?.role === "student" && bestRecommendedBus) {
+      insights.push({
+        id: "student-best-bus",
+        title: `Best Bus: ${bestRecommendedBus.busNumber}`,
+        body: `${bestRecommendedBus.routeName} · ETA ~${bestRecommendedBus.etaToHubMin} min · ${Math.max(0, bestRecommendedBus.totalSeats - bestRecommendedBus.occupied)} seats likely free.`,
+        tone: bestRecommendedBus.seatPercent > 75 ? "amber" : "emerald",
+        targetBusId: bestRecommendedBus.id,
+      })
+    }
+
+    if (overcrowdedBus && overcrowdedBus.seatPercent >= 80) {
+      insights.push({
+        id: "crowd-risk",
+        title: `${overcrowdedBus.busNumber} crowd risk`,
+        body: `${Math.round(overcrowdedBus.seatPercent)}% occupied on ${overcrowdedBus.routeName}. Recommend redirecting riders to the next bus.`,
+        tone: overcrowdedBus.seatPercent >= 95 ? "rose" : "amber",
+        targetBusId: overcrowdedBus.id,
+      })
+    }
+
+    if (user?.role === "admin" && staleBus) {
+      const mins = Math.max(1, Math.round((Date.now() - staleBus.lastSeenClientMs) / 60000))
+      insights.push({
+        id: "ops-offline",
+        title: `${staleBus.busNumber} needs check-in`,
+        body: `No fresh telemetry for ~${mins} min. Review driver link or dispatch backup visibility check.`,
+        tone: "rose",
+        targetBusId: staleBus.id,
+      })
+    }
+
+    if (user?.role === "admin" && !staleBus && bestRecommendedBus) {
+      insights.push({
+        id: "ops-summary",
+        title: "Fleet rhythm nominal",
+        body: `${allBuses.filter((b) => !b.isOffline).length}/${allBuses.length} buses are live. Fastest service is ${bestRecommendedBus.busNumber} at ~${bestRecommendedBus.etaToHubMin} min.`,
+        tone: "emerald",
+        targetBusId: bestRecommendedBus.id,
+      })
+    }
+
+    return insights.slice(0, 2)
+  }, [allBuses, bestRecommendedBus, overcrowdedBus, staleBus, user?.role])
 
   const closeOverlays = useCallback(() => {
     setNotifOpen(false)
@@ -388,78 +418,22 @@ export default function DashboardPage() {
     setSearchPanelOpen(false)
   }, [])
 
-  const handleTriggerSos = useCallback(async (busId: string) => {
-    const bus = allBuses.find((entry) => entry.id === busId)
-    if (!bus) {
-      toast.error("SOS failed", { description: "Bus record not found." })
-      return
-    }
-    if (bus.isSos) {
-      toast.message(`SOS already active: ${bus.busNumber}`, {
-        description: "HQ has already been alerted for this bus.",
-      })
-      return
-    }
-
-    setSosSubmittingId(busId)
-    try {
-      const db = getFleetDatabase()
-      const payload = {
-        sos_status: true,
-        lastUpdated: Date.now(),
-      }
-
-      await update(ref(db, `fleetflow/buses/${busId}`), payload)
-      if (busId === "bus_1") {
-        await update(ref(db, "fleetflow/bus_1"), payload)
-      }
-
-      toast.error(`SOS ACTIVATED: ${bus.busNumber}`, {
-        description: "Emergency alert sent to HQ and fleet dashboard.",
-      })
-    } catch {
-      toast.error("SOS failed", {
-        description: `Could not send emergency alert for ${bus.busNumber}.`,
-      })
-    } finally {
-      setSosSubmittingId((current) => (current === busId ? null : current))
-    }
-  }, [allBuses])
-
   const footerPrimary = selectedBus
     ? selectedBus.busNumber
-    : "Fleet overview"
+    : user?.role === "student" && bestRecommendedBus
+      ? `Recommended: ${bestRecommendedBus.busNumber}`
+      : "Fleet overview"
 
   const footerSecondary = selectedBus
     ? `${selectedBus.routeName} · ${selectedBus.distanceKmToHub.toFixed(2)} km → GEHU · ${selectedBus.occupied} pax · ${selectedBus.isOffline ? "OFFLINE" : "LIVE"}`
-    : `${filteredBuses.length} visible · ${allBuses.length} tracked · ${basemapLabel[mapBasemap]}`
+    : user?.role === "student" && bestRecommendedBus
+      ? `${bestRecommendedBus.routeName} · ETA ~${bestRecommendedBus.etaToHubMin} min · ${Math.max(0, bestRecommendedBus.totalSeats - bestRecommendedBus.occupied)} seats likely free`
+      : `${filteredBuses.length} visible · ${allBuses.length} tracked · ${basemapLabel[mapBasemap]}`
 
   const profileSubtitle = activeTripId ? `Active Trip: ${activeTripId}` : (user?.email || (user?.role === "admin" ? "Admin console" : user?.role === "student" ? "Student Access" : "Driver link"))
 
   return (
-    <div className={`relative h-screen flex flex-col overflow-hidden bg-background text-foreground transition-colors duration-300 ${hasSosFleet ? "shadow-[inset_0_0_120px_rgba(220,38,38,0.22)]" : ""}`}>
-      <AnimatePresence>
-        {hasSosFleet && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: [0.08, 0.22, 0.08] }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 1.1, repeat: Number.POSITIVE_INFINITY, ease: "easeInOut" }}
-            className="absolute inset-0 z-0 pointer-events-none bg-[radial-gradient(circle_at_center,rgba(244,63,94,0.28),transparent_62%)]"
-          />
-        )}
-      </AnimatePresence>
-      <AnimatePresence>
-        {hasSosFleet && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: [0.45, 1, 0.45] }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.9, repeat: Number.POSITIVE_INFINITY, ease: "easeInOut" }}
-            className="absolute inset-x-0 top-0 z-[70] h-1 pointer-events-none bg-rose-500 shadow-[0_0_28px_rgba(244,63,94,0.75)]"
-          />
-        )}
-      </AnimatePresence>
+    <div className="relative h-screen flex flex-col overflow-hidden bg-background text-foreground transition-colors duration-300">
       <AnimatePresence>
         {hasCriticalFleet && (
           <motion.div
@@ -521,6 +495,8 @@ export default function DashboardPage() {
           onThresholds={handleThresholds}
           showOnlineOnly={showOnlineOnly}
           onToggleOnlineOnly={() => setShowOnlineOnly(prev => !prev)}
+          insights={sidebarInsights}
+          onInsightSelect={selectBusAndPanel}
         />
         <MapArea
           buses={filteredBuses}
@@ -537,8 +513,6 @@ export default function DashboardPage() {
       <BusDetailsPanel
         bus={detailsOpen ? selectedBus : null}
         onClose={() => setDetailsOpen(false)}
-        onTriggerSos={(bus) => handleTriggerSos(bus.id)}
-        sosSubmitting={Boolean(selectedBus && sosSubmittingId === selectedBus.id)}
       />
     </div>
   )

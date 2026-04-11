@@ -11,7 +11,6 @@ export type FirebaseBusRow = {
   lng?: number
   occupied?: number
   total_seats?: number
-  sos_status?: boolean
   manualOffline?: boolean
   lastUpdated?: number
 }
@@ -34,7 +33,6 @@ export function mergeFleetSnapshot(
     const lastMs = lastSeen[id] ?? 0
     const isOffline = (row as any)?.manualOffline === true || lastMs === 0 || now - lastMs > OFFLINE_MS
     const isCritical = seatPercent >= 100
-    const isSos = row?.sos_status === true
     const distanceKmToHub = haversineKm({ lat, lng }, GEHU_HUB)
     const etaToHubMin = etaMinutes(distanceKmToHub, AVG_SPEED_KMH)
     const nextStopsEta = (meta.schedule || []).map((slot, i) => ({
@@ -53,7 +51,6 @@ export function mergeFleetSnapshot(
       seatPercent,
       isOffline,
       isCritical,
-      isSos,
       lastSeenClientMs: lastMs,
       nextStopsEta,
     }

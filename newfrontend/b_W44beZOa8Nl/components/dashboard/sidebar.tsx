@@ -1,8 +1,16 @@
 "use client"
 
-import { Bus, LogOut, ShieldCheck, Activity, ChevronRight, WifiOff, AlertTriangle, Siren } from "lucide-react"
+import { Bus, LogOut, ShieldCheck, Activity, ChevronRight, WifiOff, AlertTriangle } from "lucide-react"
 import { motion, AnimatePresence } from "framer-motion"
 import type { FleetBusMerged } from "@/components/dashboard/types"
+
+export type SidebarInsight = {
+  id: string
+  title: string
+  body: string
+  tone: "emerald" | "amber" | "rose"
+  targetBusId?: string
+}
 
 export type FleetSidebarProps = {
   collapsed: boolean
@@ -19,6 +27,8 @@ export type FleetSidebarProps = {
   onThresholds: () => void
   showOnlineOnly: boolean
   onToggleOnlineOnly: () => void
+  insights?: SidebarInsight[]
+  onInsightSelect?: (id: string) => void
 }
 
 export function Sidebar({
@@ -36,6 +46,8 @@ export function Sidebar({
   onThresholds,
   showOnlineOnly,
   onToggleOnlineOnly,
+  insights = [],
+  onInsightSelect,
 }: FleetSidebarProps) {
   if (collapsed) {
     return (
@@ -95,6 +107,38 @@ export function Sidebar({
         </div>
       </motion.button>
 
+      {insights.length > 0 && (
+        <div className="mb-4 space-y-3">
+          {insights.map((insight) => {
+            const toneClasses =
+              insight.tone === "rose"
+                ? "border-rose-500/25 bg-rose-500/10 text-rose-200"
+                : insight.tone === "amber"
+                  ? "border-amber-400/25 bg-amber-400/10 text-amber-100"
+                  : "border-emerald-500/25 bg-emerald-500/10 text-emerald-100"
+
+            return (
+              <motion.button
+                key={insight.id}
+                type="button"
+                whileHover={{ scale: 1.01 }}
+                whileTap={{ scale: 0.99 }}
+                onClick={() => insight.targetBusId && onInsightSelect?.(insight.targetBusId)}
+                className={`w-full rounded-[22px] border p-4 text-left transition-colors ${toneClasses} ${insight.targetBusId ? "cursor-pointer" : "cursor-default"}`}
+              >
+                <p className="text-[10px] font-black uppercase tracking-[0.2em] opacity-80">
+                  Smart insight
+                </p>
+                <p className="mt-2 text-sm font-black text-white">{insight.title}</p>
+                <p className="mt-1 text-[11px] font-bold leading-relaxed opacity-85">
+                  {insight.body}
+                </p>
+              </motion.button>
+            )
+          })}
+        </div>
+      )}
+
       <div className="flex-1 overflow-y-auto pr-2 custom-scrollbar min-h-0 space-y-3">
         <AnimatePresence mode="popLayout">
           {showEmptyFilter ? (
@@ -138,11 +182,6 @@ export function Sidebar({
                       <p className="text-[11px] text-zinc-500 font-bold truncate">{bus.driverName}</p>
                     </div>
                     <div className="shrink-0 flex flex-col items-end gap-1">
-                      {bus.isSos && (
-                        <span className="flex items-center gap-0.5 text-[9px] font-black uppercase text-rose-300 animate-pulse">
-                          <Siren size={10} /> SOS
-                        </span>
-                      )}
                       {bus.isCritical && (
                         <span className="flex items-center gap-0.5 text-[9px] font-black uppercase text-rose-400">
                           <AlertTriangle size={10} /> Full

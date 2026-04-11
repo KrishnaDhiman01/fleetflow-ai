@@ -10,7 +10,6 @@ import {
   Navigation,
   WifiOff,
   AlertTriangle,
-  Siren,
   PackageSearch,
   ShieldCheck,
 } from "lucide-react"
@@ -20,16 +19,9 @@ import { toast } from "sonner"
 type BusDetailsPanelProps = {
   bus: FleetBusMerged | null
   onClose: () => void
-  onTriggerSos: (bus: FleetBusMerged) => Promise<void> | void
-  sosSubmitting?: boolean
 }
 
-export function BusDetailsPanel({
-  bus,
-  onClose,
-  onTriggerSos,
-  sosSubmitting = false,
-}: BusDetailsPanelProps) {
+export function BusDetailsPanel({ bus, onClose }: BusDetailsPanelProps) {
   const handleActiveTrip = () => {
      if (!bus) return;
      sessionStorage.setItem('activeTrip', bus.busNumber);
@@ -45,16 +37,26 @@ export function BusDetailsPanel({
      }
   }
 
-  const handleBreakdown = async () => {
-     if (!bus) return;
-     if (bus.isSos) {
-         toast.message(`SOS already active: ${bus.busNumber}`, { description: "Emergency response is already in progress." });
-         return;
-     }
-     if (window.confirm(`Initiate SOS Breakdown protocol for ${bus.busNumber}?`)) {
-         await onTriggerSos(bus);
-     }
-  }
+  const seatsLeft = bus ? Math.max(0, bus.totalSeats - bus.occupied) : 0
+  const boardingAdvice = !bus
+    ? ""
+    : bus.isOffline
+      ? "Last live point shown. Verify with driver before heading out."
+      : bus.seatPercent >= 90
+        ? `Only ${seatsLeft} seats likely left. Suggest sending students to the next bus.`
+        : bus.seatPercent >= 70
+          ? `Moderate crowding. Board soon if your stop is within ${Math.max(1, bus.etaToHubMin)} min.`
+          : `Comfortable occupancy. Best candidate for boarding right now.`
+
+  const tripStatus = !bus
+    ? ""
+    : bus.isOffline
+      ? "Ops attention"
+      : bus.etaToHubMin <= 5
+        ? "Arriving now"
+        : bus.etaToHubMin <= 12
+          ? "Approaching stop"
+          : "On route"
 
   return (
     <AnimatePresence mode="sync">
@@ -140,20 +142,6 @@ export function BusDetailsPanel({
                 </div>
               )}
 
-              {bus.isSos && (
-                <div className="flex items-center gap-3 rounded-2xl border border-rose-500/50 bg-rose-500/15 px-4 py-3 shadow-[0_0_32px_rgba(244,63,94,0.18)]">
-                  <Siren className="h-5 w-5 text-rose-400 shrink-0" />
-                  <div>
-                    <p className="text-xs font-black text-rose-200 uppercase tracking-wide">
-                      SOS active
-                    </p>
-                    <p className="text-[10px] text-rose-100/75 mt-0.5">
-                      Driver or passenger emergency has been escalated to HQ.
-                    </p>
-                  </div>
-                </div>
-              )}
-
               <div className="rounded-2xl border border-white/10 bg-[#141517] p-5">
                 <div className="flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-zinc-500 mb-4">
                   <Users size={12} className="text-emerald-500" />
@@ -191,6 +179,22 @@ export function BusDetailsPanel({
                 </div>
                 <p className="text-[10px] text-zinc-600 mt-2 font-bold uppercase tracking-wider">
                   {bus.distanceKmToHub.toFixed(2)} km great-circle
+                </p>
+              </div>
+
+              <div className="rounded-2xl border border-white/10 bg-[#141517] p-5">
+                <div className="flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-zinc-500 mb-4">
+                  <AlertTriangle size={12} className="text-emerald-500" />
+                  Trip intelligence
+                </div>
+                <div className="flex items-center justify-between gap-4">
+                  <span className="text-xl font-black text-white">{tripStatus}</span>
+                  <span className="text-[10px] font-black uppercase tracking-widest text-emerald-400">
+                    {seatsLeft} seats free
+                  </span>
+                </div>
+                <p className="mt-3 text-[11px] font-bold leading-relaxed text-zinc-400">
+                  {boardingAdvice}
                 </p>
               </div>
 
@@ -240,16 +244,6 @@ export function BusDetailsPanel({
                     className="w-full py-3 bg-white/5 border border-white/10 rounded-xl text-xs font-black text-white uppercase tracking-widest hover:bg-white/10 transition-colors flex justify-center items-center gap-2"
                   >
                     <PackageSearch size={14} /> Report Lost & Found
-                  </motion.button>
-                  <motion.button
-                    type="button"
-                    whileHover={{ scale: 1.02 }}
-                    whileTap={{ scale: 0.98 }}
-                    onClick={handleBreakdown}
-                    disabled={sosSubmitting || bus.isSos}
-                    className="w-full py-3 bg-rose-500/10 border border-rose-500/30 rounded-xl text-xs font-black text-rose-400 uppercase tracking-widest hover:bg-rose-500/20 transition-colors flex justify-center items-center gap-2 mt-2 disabled:cursor-not-allowed disabled:opacity-70"
-                  >
-                    <Siren size={14} /> {sosSubmitting ? "Sending SOS..." : bus.isSos ? "SOS Active" : "Report Bus Breakdown"}
                   </motion.button>
                 </div>
               </div>
