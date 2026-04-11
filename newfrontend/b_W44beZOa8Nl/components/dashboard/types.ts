@@ -12,6 +12,7 @@ export type FleetBusMerged = FleetBusMetadata & {
   seatPercent: number
   isOffline: boolean
   isCritical: boolean
+  isSos?: boolean
   lastSeenClientMs: number
   nextStopsEta: { slot: FleetScheduleSlot; etaMinFromNow: number }[]
 }

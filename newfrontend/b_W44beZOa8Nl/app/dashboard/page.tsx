@@ -171,6 +171,42 @@ export default function DashboardPage() {
     [allBuses]
   )
 
+  const hasSosFleet = useMemo(
+    () => allBuses.some((b) => b.isSos),
+    [allBuses]
+  )
+
+  const sosToastRef = useRef<Set<string>>(new Set())
+
+  // Audio SOS Engine
+  useEffect(() => {
+    if (!hasSosFleet) return;
+    let ctx: AudioContext;
+    try {
+      ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
+      const playBeep = () => {
+        if(ctx.state === 'suspended') ctx.resume();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.type = "sawtooth";
+        osc.frequency.setValueAtTime(800, ctx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(400, ctx.currentTime + 0.5);
+        gain.gain.setValueAtTime(0.1, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.5);
+        osc.start(ctx.currentTime);
+        osc.stop(ctx.currentTime + 0.5);
+      };
+      playBeep();
+      const id = setInterval(playBeep, 800);
+      return () => {
+        clearInterval(id);
+        ctx.close();
+      };
+    } catch(e) {}
+  }, [hasSosFleet]);
+
   const geofenceFired = useRef<Set<string>>(new Set());
 
   useEffect(() => {
@@ -186,6 +222,7 @@ export default function DashboardPage() {
 
   useEffect(() => {
     allBuses.forEach((b) => {
+      // Critical Capacity Warning
       if (b.isCritical && !criticalToastRef.current.has(b.id)) {
         criticalToastRef.current.add(b.id)
         toast.error(`Critical: ${b.busNumber}`, {
@@ -193,6 +230,16 @@ export default function DashboardPage() {
         })
       }
       if (!b.isCritical) criticalToastRef.current.delete(b.id)
+
+      // SOS Breakdown Warning
+      if (b.isSos && !sosToastRef.current.has(b.id)) {
+        sosToastRef.current.add(b.id)
+        toast.error(`🚨 SOS BREAKDOWN: ${b.busNumber}`, {
+          description: `Emergency reported by driver at ${b.routeName}. Dispatching immediate assistance.`,
+          duration: Number.POSITIVE_INFINITY, // Stays on screen
+        })
+      }
+      if (!b.isSos) sosToastRef.current.delete(b.id)
     })
   }, [allBuses])
 
@@ -343,7 +390,17 @@ export default function DashboardPage() {
   const profileSubtitle = activeTripId ? `Active Trip: ${activeTripId}` : (user?.email || (user?.role === "admin" ? "Admin console" : user?.role === "student" ? "Student Access" : "Driver link"))
 
   return (
-    <div className="h-screen flex flex-col overflow-hidden bg-background text-foreground">
+    <div className={`h-screen flex flex-col overflow-hidden bg-background text-foreground transition-colors duration-300 ${hasSosFleet ? "shadow-[inset_0_0_100px_rgba(220,38,38,0.3)] animate-pulse" : ""}`}>
+      <AnimatePresence>
+        {hasSosFleet && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="absolute inset-0 z-0 pointer-events-none bg-rose-500/10 mix-blend-overlay"
+          />
+        )}
+      </AnimatePresence>
       <AnimatePresence>
         {hasCriticalFleet && (
           <motion.div
