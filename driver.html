@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TransitPulse | Driver Interface</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-[#08090a] text-white h-screen flex flex-col items-center justify-center p-6">
+
+  <div class="bg-[#141517] p-8 rounded-3xl border border-white/10 w-full max-w-sm text-center shadow-2xl relative overflow-hidden">
+    <div class="h-16 w-16 bg-emerald-500/10 rounded-2xl flex items-center justify-center mx-auto mb-6 border border-emerald-500/20">
+      <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 11 22 2 13 21 11 13 3 11"></polygon></svg>
+    </div>
+
+    <h1 class="text-2xl font-black mb-1">BUS-2847</h1>
+    <p class="text-xs text-zinc-500 font-bold uppercase tracking-widest mb-8">Operator GPS Sync</p>
+
+    <div id="status" class="text-xs text-zinc-400 mb-6 min-h-[1rem]">Awaiting connection...</div>
+
+    <button id="startBtn" type="button" class="w-full py-4 bg-emerald-500 hover:bg-emerald-400 text-black font-black rounded-2xl transition-all shadow-[0_0_20px_rgba(16,185,129,0.3)] uppercase tracking-widest text-sm">
+      Start Live Tracking
+    </button>
+
+    <button id="stopBtn" type="button" class="w-full py-4 bg-rose-500 hover:bg-rose-400 text-white font-black rounded-2xl transition-all shadow-[0_0_20px_rgba(244,63,94,0.3)] uppercase tracking-widest text-sm hidden mt-4">
+      Stop Tracking
+    </button>
+  </div>
+
+  <script>
+    const FIREBASE_URL = "https://instaroute-d3845-default-rtdb.firebaseio.com/fleetflow/bus_1.json";
+    const PATCH_INTERVAL_MS = 3000;
+
+    let watchId = null;
+    let lastPatchTime = 0;
+
+    function setStatus(text, variant) {
+      const el = document.getElementById("status");
+      el.textContent = text;
+      const base = "text-xs font-bold mb-6 min-h-[1rem] ";
+      if (variant === "ok") el.className = base + "text-emerald-500 animate-pulse";
+      else if (variant === "warn") el.className = base + "text-amber-400";
+      else if (variant === "err") el.className = base + "text-rose-500";
+      else if (variant === "muted") el.className = base + "text-zinc-500";
+      else el.className = base + "text-zinc-400";
+    }
+
+    function patchLocation(lat, lng) {
+      return fetch(FIREBASE_URL, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ lat, lng }),
+      });
+    }
+
+    function startTracking() {
+      if (!navigator.geolocation) {
+        alert("Geolocation is not supported by your browser");
+        return;
+      }
+
+      setStatus("Connecting to satellites...", "warn");
+
+      watchId = navigator.geolocation.watchPosition(
+        (position) => {
+          const lat = position.coords.latitude;
+          const lng = position.coords.longitude;
+          const now = Date.now();
+
+          setStatus(`GPS: ${lat.toFixed(5)}, ${lng.toFixed(5)}`, "warn");
+
+          if (now - lastPatchTime < PATCH_INTERVAL_MS) return;
+          lastPatchTime = now;
+
+          patchLocation(lat, lng)
+            .then((response) => {
+              if (response.ok) {
+                setStatus(`Live (synced): ${lat.toFixed(4)}, ${lng.toFixed(4)}`, "ok");
+                document.getElementById("startBtn").classList.add("hidden");
+                document.getElementById("stopBtn").classList.remove("hidden");
+              } else {
+                setStatus("Firebase error: " + response.status, "err");
+              }
+            })
+            .catch(() => setStatus("Network error — check connection", "err"));
+        },
+        () => {
+          setStatus("GPS error — enable location for this site", "err");
+        },
+        { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 }
+      );
+    }
+
+    function stopTracking() {
+      if (watchId !== null) {
+        navigator.geolocation.clearWatch(watchId);
+        watchId = null;
+      }
+      lastPatchTime = 0;
+      setStatus("Tracking stopped", "muted");
+      document.getElementById("stopBtn").classList.add("hidden");
+      document.getElementById("startBtn").classList.remove("hidden");
+    }
+
+    document.getElementById("startBtn").addEventListener("click", startTracking);
+    document.getElementById("stopBtn").addEventListener("click", stopTracking);
+  </script>
+</body>
+</html>

@@ -1,72 +1,292 @@
 "use client"
 
-import { Bell, Search, Settings, Radio } from "lucide-react"
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
-import { Button } from "@/components/ui/button"
+import { useEffect, useRef } from "react"
+import {
+  Bell,
+  Search,
+  User,
+  Settings,
+  LogOut,
+  ShieldCheck,
+  PanelLeftClose,
+  PanelLeft,
+} from "lucide-react"
+import { motion, AnimatePresence } from "framer-motion"
 
-export function TopNavbar() {
+export type TopNavbarProps = {
+  sidebarCollapsed: boolean
+  onToggleSidebar: () => void
+  searchQuery: string
+  onSearchQueryChange: (value: string) => void
+  searchPanelOpen: boolean
+  onSearchPanelOpenChange: (open: boolean) => void
+  onSearchSubmit: (query: string) => void
+  onShuttleQuickPick: () => void
+  notifOpen: boolean
+  profileOpen: boolean
+  onNotifOpenChange: (open: boolean) => void
+  onProfileOpenChange: (open: boolean) => void
+  onCloseOverlays: () => void
+  unreadAlerts: number
+  onSecureBadge: () => void
+  onCapacityAlert: () => void
+  onGpsAlert: () => void
+  onAccount: () => void
+  onSettings: () => void
+  onLogout: () => void
+}
+
+export function TopNavbar({
+  sidebarCollapsed,
+  onToggleSidebar,
+  searchQuery,
+  onSearchQueryChange,
+  searchPanelOpen,
+  onSearchPanelOpenChange,
+  onSearchSubmit,
+  onShuttleQuickPick,
+  notifOpen,
+  profileOpen,
+  onNotifOpenChange,
+  onProfileOpenChange,
+  onCloseOverlays,
+  unreadAlerts,
+  onSecureBadge,
+  onCapacityAlert,
+  onGpsAlert,
+  onAccount,
+  onSettings,
+  onLogout,
+}: TopNavbarProps) {
+  const searchRef = useRef<HTMLDivElement>(null)
+  const notifRef = useRef<HTMLDivElement>(null)
+  const profileRef = useRef<HTMLDivElement>(null)
+
+  const searchDropdownVisible =
+    searchPanelOpen && searchQuery.trim().length > 0
+
+  useEffect(() => {
+    if (!notifOpen && !profileOpen && !searchPanelOpen) return
+    const onPointerDown = (e: PointerEvent) => {
+      const el = e.target as Node
+      if (
+        searchRef.current?.contains(el) ||
+        notifRef.current?.contains(el) ||
+        profileRef.current?.contains(el)
+      ) {
+        return
+      }
+      onCloseOverlays()
+    }
+    document.addEventListener("pointerdown", onPointerDown)
+    return () => document.removeEventListener("pointerdown", onPointerDown)
+  }, [notifOpen, profileOpen, searchPanelOpen, onCloseOverlays])
+
   return (
-    <header className="h-16 border-b border-border/50 bg-glass backdrop-blur-xl flex items-center justify-between px-6 sticky top-0 z-50">
-      {/* Logo and Title */}
-      <div className="flex items-center gap-3">
-        <div className="h-9 w-9 rounded-lg bg-primary/20 flex items-center justify-center">
-          <Radio className="h-5 w-5 text-primary" />
-        </div>
-        <div>
-          <h1 className="text-lg font-semibold text-foreground tracking-tight">TransitPulse</h1>
-          <p className="text-xs text-muted-foreground">Fleet Management</p>
+    <nav className="h-20 bg-[#08090a]/80 backdrop-blur-2xl border-b border-white/5 px-6 sm:px-10 flex items-center justify-between gap-4 z-50">
+      <div className="flex items-center gap-3 min-w-0 flex-1">
+        <motion.button
+          type="button"
+          whileTap={{ scale: 0.94 }}
+          whileHover={{ scale: 1.05 }}
+          aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+          onClick={onToggleSidebar}
+          className="shrink-0 flex h-11 w-11 items-center justify-center rounded-2xl border border-white/10 bg-white/5 text-zinc-400 transition-colors hover:border-emerald-500/30 hover:text-emerald-400"
+        >
+          {sidebarCollapsed ? <PanelLeft size={20} /> : <PanelLeftClose size={20} />}
+        </motion.button>
+
+        <div ref={searchRef} className="relative w-full max-w-[400px] min-w-0">
+          <Search
+            size={16}
+            className={`absolute left-4 top-1/2 -translate-y-1/2 transition-colors ${searchQuery ? "text-emerald-500" : "text-zinc-600"}`}
+          />
+          <input
+            value={searchQuery}
+            onChange={(e) => onSearchQueryChange(e.target.value)}
+            onFocus={() => onSearchPanelOpenChange(true)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") onSearchSubmit(searchQuery)
+            }}
+            placeholder="Search Campus Routes..."
+            className="w-full bg-white/5 border border-white/5 rounded-2xl py-3.5 pl-12 pr-4 text-xs font-bold outline-none focus:border-emerald-500/50 transition-all placeholder:text-zinc-700 text-white"
+          />
+          <AnimatePresence>
+            {searchDropdownVisible && (
+              <motion.div
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: 8 }}
+                transition={{ type: "spring", stiffness: 420, damping: 32 }}
+                className="absolute top-full left-0 w-full mt-2 bg-[#141517] border border-white/10 rounded-xl p-2 shadow-2xl z-50"
+              >
+                <p className="text-[10px] text-zinc-500 font-bold uppercase px-2 py-1">
+                  Fleet database
+                </p>
+                <motion.button
+                  type="button"
+                  whileHover={{ scale: 1.01 }}
+                  whileTap={{ scale: 0.98 }}
+                  onClick={() => onSearchSubmit(searchQuery)}
+                  className="w-full p-2 hover:bg-white/5 rounded-lg text-left text-xs text-white flex items-center gap-2 transition-colors"
+                >
+                  <Search size={12} className="text-emerald-500 shrink-0" />
+                  <span>Route 15 Express — “{searchQuery.trim()}”</span>
+                </motion.button>
+                <motion.button
+                  type="button"
+                  whileHover={{ scale: 1.01 }}
+                  whileTap={{ scale: 0.98 }}
+                  onClick={onShuttleQuickPick}
+                  className="w-full p-2 hover:bg-white/5 rounded-lg text-left text-xs text-white flex items-center gap-2 transition-colors"
+                >
+                  <ShieldCheck size={12} className="text-emerald-500 shrink-0" />
+                  Campus loop — GEHU ↔ Main gate
+                </motion.button>
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
       </div>
 
-      {/* Center - Search */}
-      <div className="hidden md:flex items-center gap-2 bg-secondary/50 rounded-lg px-4 py-2 border border-border/30 w-[320px]">
-        <Search className="h-4 w-4 text-muted-foreground" />
-        <input
-          type="text"
-          placeholder="Search buses, routes, stations..."
-          className="bg-transparent text-sm text-foreground placeholder:text-muted-foreground focus:outline-none w-full"
-        />
-        <kbd className="hidden sm:inline-flex h-5 select-none items-center gap-1 rounded border border-border/50 bg-muted px-1.5 font-mono text-[10px] font-medium text-muted-foreground">
-          <span className="text-xs">⌘</span>K
-        </kbd>
-      </div>
-
-      {/* Right Side - Status, Notifications, Profile */}
-      <div className="flex items-center gap-4">
-        {/* Live Status Indicator */}
-        <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-primary/10 border border-primary/30">
-          <span className="relative flex h-2 w-2">
-            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-75"></span>
-            <span className="relative inline-flex rounded-full h-2 w-2 bg-primary"></span>
+      <div className="flex items-center gap-4 sm:gap-6 shrink-0">
+        <motion.button
+          type="button"
+          whileHover={{ scale: 1.03 }}
+          whileTap={{ scale: 0.97 }}
+          onClick={onSecureBadge}
+          className="hidden md:flex items-center gap-3 px-4 py-2 bg-emerald-500/10 border border-emerald-500/20 rounded-2xl cursor-pointer hover:bg-emerald-500/20 transition-colors"
+        >
+          <div className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse shadow-[0_0_10px_#10b981]" />
+          <span className="text-[10px] font-black tracking-widest text-emerald-500 uppercase">
+            System Secure
           </span>
-          <span className="text-xs font-medium text-primary">Live</span>
+        </motion.button>
+
+        <div className="relative" ref={notifRef}>
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.95 }}
+            aria-expanded={notifOpen}
+            onClick={() => {
+              onNotifOpenChange(!notifOpen)
+              onProfileOpenChange(false)
+            }}
+            className={`relative h-10 w-10 rounded-2xl flex items-center justify-center transition-all cursor-pointer border ${notifOpen ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-500" : "bg-white/5 border-white/5 text-zinc-400 hover:text-white"}`}
+          >
+            <Bell size={20} />
+            {unreadAlerts > 0 && (
+              <span className="absolute top-2 right-2 h-2 w-2 bg-rose-500 rounded-full border-2 border-[#08090a]" />
+            )}
+          </motion.button>
+
+          <AnimatePresence>
+            {notifOpen && (
+              <motion.div
+                initial={{ opacity: 0, y: 8, scale: 0.98 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: 6, scale: 0.98 }}
+                transition={{ type: "spring", stiffness: 400, damping: 30 }}
+                className="absolute right-0 top-full mt-4 w-72 bg-[#141517] border border-white/10 rounded-2xl shadow-2xl overflow-hidden z-50"
+              >
+                <div className="p-4 border-b border-white/5 bg-white/[0.02] flex justify-between items-center">
+                  <span className="text-xs font-bold text-white uppercase tracking-wider">
+                    Alerts
+                  </span>
+                  <span className="text-[10px] bg-rose-500/20 text-rose-400 px-2 py-0.5 rounded-full font-bold">
+                    {unreadAlerts} New
+                  </span>
+                </div>
+                <motion.button
+                  type="button"
+                  whileHover={{ backgroundColor: "rgba(255,255,255,0.04)" }}
+                  onClick={onCapacityAlert}
+                  className="w-full text-left p-4 cursor-pointer transition-colors border-l-2 border-rose-500"
+                >
+                  <p className="text-xs font-bold text-white">BUS-2847 Approaching Capacity</p>
+                  <p className="text-[10px] text-zinc-500 mt-1">
+                    AI detected 80%+ occupancy on Route 15.
+                  </p>
+                </motion.button>
+                <motion.button
+                  type="button"
+                  whileHover={{ backgroundColor: "rgba(255,255,255,0.04)" }}
+                  onClick={onGpsAlert}
+                  className="w-full text-left p-4 cursor-pointer transition-colors border-l-2 border-emerald-500"
+                >
+                  <p className="text-xs font-bold text-white">GPS Sync Restored</p>
+                  <p className="text-[10px] text-zinc-500 mt-1">
+                    Fleet telemetry is now 100% active.
+                  </p>
+                </motion.button>
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
 
-        {/* Notifications */}
-        <Button variant="ghost" size="icon" className="relative text-muted-foreground hover:text-foreground hover:bg-secondary/50">
-          <Bell className="h-5 w-5" />
-          <span className="absolute -top-0.5 -right-0.5 h-4 w-4 rounded-full bg-destructive text-[10px] font-medium text-destructive-foreground flex items-center justify-center">
-            3
-          </span>
-        </Button>
+        <div className="relative" ref={profileRef}>
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.97 }}
+            aria-expanded={profileOpen}
+            onClick={() => {
+              onProfileOpenChange(!profileOpen)
+              onNotifOpenChange(false)
+            }}
+            className="flex items-center gap-3 cursor-pointer group"
+          >
+            <div className="text-right hidden sm:block">
+              <p className="text-[10px] font-black leading-none text-white group-hover:text-emerald-400 transition-colors">
+                Krishna Dhiman
+              </p>
+              <p className="text-[8px] text-zinc-500 font-bold mt-1 uppercase">Admin Access</p>
+            </div>
+            <motion.div
+              layout
+              className={`h-10 w-10 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-400 border transition-all ${profileOpen ? "border-white shadow-[0_0_15px_#10b981]" : "border-white/10"}`}
+            />
+          </motion.button>
 
-        {/* Settings */}
-        <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-foreground hover:bg-secondary/50">
-          <Settings className="h-5 w-5" />
-        </Button>
-
-        {/* Profile */}
-        <div className="flex items-center gap-3 pl-4 border-l border-border/50">
-          <div className="hidden sm:block text-right">
-            <p className="text-sm font-medium text-foreground">Alex Chen</p>
-            <p className="text-xs text-muted-foreground">Fleet Manager</p>
-          </div>
-          <Avatar className="h-9 w-9 border-2 border-primary/30">
-            <AvatarImage src="https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=100&h=100&fit=crop&crop=face" alt="Alex Chen" />
-            <AvatarFallback className="bg-primary/20 text-primary text-sm">AC</AvatarFallback>
-          </Avatar>
+          <AnimatePresence>
+            {profileOpen && (
+              <motion.div
+                initial={{ opacity: 0, y: 8, scale: 0.98 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: 6, scale: 0.98 }}
+                transition={{ type: "spring", stiffness: 400, damping: 30 }}
+                className="absolute right-0 top-full mt-4 w-52 bg-[#141517] border border-white/10 rounded-2xl shadow-2xl overflow-hidden z-50"
+              >
+                <div className="p-2">
+                  <motion.button
+                    type="button"
+                    whileHover={{ x: 2 }}
+                    onClick={onAccount}
+                    className="w-full flex items-center gap-3 p-3 hover:bg-white/5 rounded-xl cursor-pointer text-xs font-bold text-zinc-300 hover:text-white transition-colors"
+                  >
+                    <User size={14} /> My Account
+                  </motion.button>
+                  <motion.button
+                    type="button"
+                    whileHover={{ x: 2 }}
+                    onClick={onSettings}
+                    className="w-full flex items-center gap-3 p-3 hover:bg-white/5 rounded-xl cursor-pointer text-xs font-bold text-zinc-300 hover:text-white transition-colors"
+                  >
+                    <Settings size={14} /> Dashboard Settings
+                  </motion.button>
+                  <motion.button
+                    type="button"
+                    whileHover={{ x: 2 }}
+                    onClick={onLogout}
+                    className="w-full flex items-center gap-3 p-3 hover:bg-rose-500/10 rounded-xl cursor-pointer text-xs font-bold text-rose-400 hover:text-rose-300 transition-colors"
+                  >
+                    <LogOut size={14} /> Log out
+                  </motion.button>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
       </div>
-    </header>
+    </nav>
   )
 }

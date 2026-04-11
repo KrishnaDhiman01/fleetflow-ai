@@ -157,3 +157,90 @@
 .animate-dash {
   animation: dash 2s linear infinite;
 }
+
+/* Leaflet custom markers (react-leaflet / DivIcon) */
+.leaflet-bus-marker-wrap,
+.leaflet-dest-marker-wrap {
+  background: transparent !important;
+  border: none !important;
+}
+
+.bus-marker-root {
+  position: relative;
+  width: 56px;
+  height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.bus-marker-ping {
+  position: absolute;
+  inset: -2px;
+  border-radius: 9999px;
+  background: rgba(16, 185, 129, 0.35);
+  animation: bus-marker-ping 1.5s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+
+.bus-marker-soft {
+  position: absolute;
+  inset: 6px;
+  border-radius: 9999px;
+  background: rgba(16, 185, 129, 0.25);
+  animation: bus-marker-soft 2s ease-in-out infinite;
+}
+
+.bus-marker-core {
+  position: relative;
+  z-index: 1;
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  background: linear-gradient(145deg, #10b981, #059669);
+  box-shadow:
+    0 0 0 2px rgba(255, 255, 255, 0.2),
+    0 6px 20px rgba(16, 185, 129, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+@keyframes bus-marker-ping {
+  75%,
+  100% {
+    transform: scale(2);
+    opacity: 0;
+  }
+}
+
+@keyframes bus-marker-soft {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.9;
+    transform: scale(1.08);
+  }
+}
+
+.dest-marker-root {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+}
+
+.dest-marker-pin {
+  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.35));
+}
+
+.dest-marker-label {
+  margin-top: 2px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: oklch(0.95 0 0);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+}
