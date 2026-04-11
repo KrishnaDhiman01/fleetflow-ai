@@ -1,27 +1,28 @@
-import type { Metadata } from 'next';
-import './globals.css';
-import { Toaster } from 'sonner';
-import BotpressChatbot from '@/components/ui/botpress-chatbot';
+"use client"
 
-export const metadata: Metadata = {
-  title: 'InstaRoute - Fleet OS',
-  description: 'AI-driven realtime fleet management',
-};
+import { useEffect } from "react"
+import { useRouter } from "next/navigation"
+import { useAuth } from "@/contexts/auth-context"
 
-export default function RootLayout({
+export default function DashboardLayout({
   children,
 }: {
-  children: React.ReactNode;
+  children: React.ReactNode
 }) {
-  return (
-    <html lang="en">
-      <body className="bg-zinc-950 text-zinc-50 antialiased overflow-hidden">
-        {children}
-        <Toaster position="bottom-right" theme="dark" />
-        
-        {/* Ye component background mein safely script load karega */}
-        <BotpressChatbot />
-      </body>
-    </html>
-  );
+  const { user } = useAuth()
+  const router = useRouter()
+
+  useEffect(() => {
+    if (!user) router.replace("/login")
+  }, [user, router])
+
+  if (!user) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#08090a] text-zinc-500 text-xs font-bold uppercase tracking-widest">
+        Redirecting…
+      </div>
+    )
+  }
+
+  return <>{children}</>
 }

@@ -285,7 +285,3 @@
     opacity: 0;
   }
 }
-/* Botpress Z-Index Fix to stay above Leaflet Map */
-#bp-web-widget-container {
-  z-index: 99999 !important;
-}
